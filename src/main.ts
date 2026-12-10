@@ -23,6 +23,7 @@ import { initMultiverseToggle, multiverse } from './ui/multiverse';
 import { initCursor } from './ui/cursor';
 import { initMusicToggle, music } from './ui/music';
 import { initGlitchText } from './ui/glitchText';
+import { initRansom } from './ui/ransom';
 import { closeModal, openModal } from './ui/modal';
 import { renderColourPreview } from './ui/colourPreview';
 import { gasHtml } from './ui/gasPanel';
@@ -56,6 +57,7 @@ initGlitchText();
 initQuiz();
 multiverse.onSfx.push((k) => (k === 'warp' ? music.riser() : k === 'tap' ? music.blip() : undefined));
 applyI18n(); // after every data-i18n node exists (chapters + nav)
+initRansom(); // after the titles have their text
 
 // ---------- 3D ----------
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
@@ -85,6 +87,7 @@ function start3d(): void {
     allBodies.forEach((b) => b.setToon(v));
     stars.setStyle(v);
     stage.comic.u('uStyle').value = v;
+    stage.comic.u('uPunk').value = multiverse.punk;
   });
   onAccent((hex) => (stage.comic.u('uAccent').value as THREE.Color).set(hex));
   (stage.comic.u('uAccent').value as THREE.Color).set('#FFB347');
@@ -364,7 +367,9 @@ function start3d(): void {
     const speed = reducedMotion ? 0.15 : rig.exploring ? 0.35 : 1;
     simT += dt * speed;
     // multiverse: the world animates "on twos" (12 fps) while the camera stays smooth
-    const t = multiverse.on && !reducedMotion ? Math.floor(simT * 12) / 12 : simT;
+    // comic animates "on twos" (12 fps); the punk collage stutters "on threes" (8 fps)
+    const fps = multiverse.punk > 0.5 ? 8 : 12;
+    const t = multiverse.on && !reducedMotion ? Math.floor(simT * fps) / fps : simT;
     sys.update(t);
     rig.update(dt);
     sys.sun.update(dt, stage.camera);

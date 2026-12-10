@@ -4,15 +4,21 @@ import { reducedMotion } from './scroll';
 
 const KEY = 'solar-atlas.style';
 type StyleListener = (v: number) => void;
-type SfxKind = 'handover' | 'tap' | 'big-in' | 'big-out' | 'warp';
+export type Mode = 'comic' | 'punk' | 'real';
+/** order the header button cycles through */
+const MODES: Mode[] = ['comic', 'punk', 'real'];
+type SfxKind = 'handover' | 'tap' | 'big-in' | 'big-out' | 'warp' | 'punk';
 
 /**
  * Multiverse style state + glitch bursts.
  *  style: 1 = comic/painterly multiverse (default), 0 = realistic render.
+ *  punk: 0..1 — the third universe, a cut-and-paste punk zine collage (on top of style 1).
  *  glitch: short bursts on chapter hand-overs (≈0.8 / 450ms) and taps (≈0.4 / 250ms).
  */
 class Multiverse {
   style = 1;
+  punk = 0;
+  mode: Mode = 'comic';
   glitch = 0;
   /** stepped clock for jitter (changes ~12×/s, like animating on twos) */
   step = 0;
@@ -24,6 +30,8 @@ class Multiverse {
     try {
       const saved = localStorage.getItem(KEY);
       if (saved === 'real') this.style = 0;
+      if (saved === 'punk') this.punk = 1;
+      this.mode = saved === 'real' ? 'real' : saved === 'punk' ? 'punk' : 'comic';
     } catch {
       /* storage unavailable */
     }
@@ -42,28 +50,48 @@ class Multiverse {
     this.styleListeners.forEach((fn) => fn(this.style));
   }
 
-  setStyle(on: boolean, animate = true): void {
+  get next(): Mode {
+    return MODES[(MODES.indexOf(this.mode) + 1) % MODES.length];
+  }
+
+  /** Root classes: .realistic / .punk */
+  syncClasses(): void {
+    const root = document.documentElement;
+    root.classList.toggle('realistic', this.mode === 'real');
+    root.classList.toggle('punk', this.mode === 'punk');
+  }
+
+  setMode(mode: Mode, animate = true): void {
+    this.mode = mode;
     try {
-      localStorage.setItem(KEY, on ? 'multi' : 'real');
+      localStorage.setItem(KEY, mode === 'comic' ? 'multi' : mode);
     } catch {
       /* ignore */
     }
-    document.documentElement.classList.toggle('realistic', !on);
-    const target = on ? 1 : 0;
+    const style = mode === 'real' ? 0 : 1;
+    const punk = mode === 'punk' ? 1 : 0;
     if (!animate || reducedMotion) {
-      this.style = target;
+      this.syncClasses();
+      this.style = style;
+      this.punk = punk;
       this.emit();
       return;
     }
     // dramatic glitch in/out, the look snaps mid-burst
-    this.burst(1, 0.75, on ? 'big-in' : 'big-out');
+    this.burst(1, 0.75, mode === 'real' ? 'big-out' : mode === 'punk' ? 'punk' : 'big-in');
+    window.setTimeout(() => this.syncClasses(), 160);
     gsap.to(this, {
-      style: target,
+      style,
+      punk,
       duration: 0.5,
       delay: 0.12,
       ease: 'steps(4)',
       onUpdate: () => this.emit(),
     });
+  }
+
+  setStyle(on: boolean, animate = true): void {
+    this.setMode(on ? 'comic' : 'real', animate);
   }
 
   /** Fire a glitch burst. */
@@ -91,6 +119,7 @@ class Multiverse {
       'big-in': ['sfx.multiverse'],
       'big-out': ['sfx.real'],
       warp: ['sfx.warp'],
+      punk: ['sfx.punk'],
     };
     const list = words[kind];
     const word = t(list[Math.floor(Math.random() * list.length)]);
@@ -131,16 +160,20 @@ export const multiverse = new Multiverse();
 export function initMultiverseToggle(): void {
   const btn = document.getElementById('mv-toggle') as HTMLButtonElement | null;
   if (!btn) return;
+  const label: Record<Mode, string> = { comic: 'mv.on', punk: 'mv.punk', real: 'mv.off' };
+  const to: Record<Mode, string> = { comic: 'mv.toMulti', punk: 'mv.toPunk', real: 'mv.toReal' };
   const sync = () => {
-    btn.setAttribute('aria-pressed', String(multiverse.on));
-    btn.querySelector('.mv__label')!.textContent = t(multiverse.on ? 'mv.on' : 'mv.off');
-    btn.title = t(multiverse.on ? 'mv.toReal' : 'mv.toMulti');
+    btn.setAttribute('aria-pressed', String(multiverse.mode !== 'real'));
+    btn.dataset.mode = multiverse.mode;
+    btn.querySelector('.mv__label')!.textContent = t(label[multiverse.mode]);
+    btn.title = t(to[multiverse.next]);
+    btn.setAttribute('aria-label', `${t('mv.style')}: ${t(label[multiverse.mode])}. ${t(to[multiverse.next])}`);
   };
   btn.addEventListener('click', () => {
-    multiverse.setStyle(!multiverse.on);
+    multiverse.setMode(multiverse.next);
     sync();
   });
   onLangChange(sync);
-  document.documentElement.classList.toggle('realistic', !multiverse.on);
+  multiverse.syncClasses();
   sync();
 }

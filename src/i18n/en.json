@@ -102,5 +102,9 @@
   "music.t2": "Event Horizon Groove",
   "music.d0": "76 BPM · warm keys, bells",
   "music.d1": "66 BPM · dreamy, half-time",
-  "music.d2": "88 BPM · bouncy bass, finger snaps"
+  "music.d2": "88 BPM · bouncy bass, finger snaps",
+  "mv.punk": "Punk",
+  "mv.toPunk": "Switch to the punk cut-paper collage universe",
+  "mv.style": "Style",
+  "sfx.punk": "RIP!"
 }

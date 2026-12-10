@@ -2831,3 +2831,219 @@ main {
 .quiz__close { padding: 0 .35rem; font-size: .75rem; font-weight: 700; background: var(--yellow); border: 1px solid var(--ink); }
 .quiz__why { opacity: .8; font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .orbi, .orbi * , .quiz__bubble, .quiz-fab, .quiz-fab__q { animation: none !important; } }
+
+/* =====================================================================
+   Pass 6 — the PUNK universe: a hand-made cut-and-paste zine collage.
+   Generic collage techniques only (torn paper, tape, photocopy, riso inks,
+   ransom-note letters, mismatched layers) — no character, logo or artwork.
+   ===================================================================== */
+.punk {
+  --magenta: #ff2d6f;
+  --cyan: #2fd3ff;
+  --yellow: #d8ff2a;
+  --punk-paper: #f1ead8;
+  --punk-news: #e3dcc6;
+  --punk-blue: #2a4bff;
+  --jag: polygon(0 3%, 4% 0, 11% 2%, 19% 0, 27% 3%, 36% 1%, 44% 3%, 53% 0, 61% 2%, 70% 0, 78% 3%, 87% 1%, 95% 3%, 100% 0, 99% 12%, 100% 25%, 98% 38%, 100% 51%, 99% 64%, 100% 77%, 98% 90%, 100% 100%, 92% 98%, 83% 100%, 74% 97%, 65% 100%, 56% 98%, 47% 100%, 38% 97%, 29% 100%, 20% 98%, 11% 100%, 3% 97%, 0 100%, 1% 88%, 0 75%, 2% 62%, 0 49%, 1% 36%, 0 23%, 2% 11%);
+}
+
+/* the mode switch shows a scrap of torn neon paper */
+.mv[data-mode='punk'] {
+  background: var(--yellow);
+  color: var(--ink);
+  transform: rotate(-2.5deg);
+  clip-path: var(--jag);
+}
+.mv[data-mode='punk'] .mv__dots {
+  border-radius: 2px;
+  transform: rotate(12deg);
+  background:
+    repeating-linear-gradient(45deg, var(--ink) 0 2px, transparent 2px 5px),
+    var(--magenta);
+}
+
+/* overlay: tape, newspaper strips, staples — pasted around the frame, stuttering on threes */
+.collage {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms steps(3);
+}
+.punk .collage {
+  opacity: 1;
+}
+.collage i {
+  position: absolute;
+  display: block;
+  animation: zine-boil 0.75s steps(1, end) infinite;
+}
+.collage i:nth-child(2n) { animation-delay: -0.25s; }
+.collage i:nth-child(3n) { animation-delay: -0.5s; }
+@keyframes zine-boil {
+  0% { translate: 0 0; }
+  33% { translate: 1px -1px; }
+  66% { translate: -1px 1px; }
+}
+.tape {
+  width: 128px;
+  height: 34px;
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.18) 0 2px, transparent 2px 7px),
+    rgba(250, 240, 190, 0.62);
+  clip-path: polygon(0 10%, 6% 0, 10% 14%, 15% 2%, 85% 0, 90% 12%, 95% 0, 100% 16%, 97% 50%, 100% 86%, 94% 100%, 89% 88%, 84% 100%, 14% 100%, 9% 90%, 4% 100%, 0 84%, 3% 48%);
+  mix-blend-mode: screen;
+}
+.tape--tl { top: 64px; left: -22px; rotate: -34deg; }
+.tape--tr { top: 70px; right: 30px; rotate: 28deg; background-color: rgba(255, 45, 111, 0.55); }
+.tape--bl { bottom: 40px; left: 36px; rotate: 22deg; background-color: rgba(47, 211, 255, 0.5); }
+.tape--br { bottom: 54px; right: 70px; rotate: -18deg; }
+.scrap {
+  clip-path: var(--jag);
+  box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.6);
+}
+.scrap--news {
+  left: -6px;
+  top: 34vh;
+  width: 26px;
+  height: 30vh;
+  rotate: 1.5deg;
+  background:
+    repeating-linear-gradient(0deg, rgba(20, 18, 16, 0.55) 0 1px, transparent 1px 5px),
+    radial-gradient(circle, rgba(20, 18, 16, 0.4) 30%, transparent 33%) 0 0 / 4px 4px,
+    var(--punk-news);
+}
+.scrap--neon {
+  right: -10px;
+  bottom: 22vh;
+  width: 34px;
+  height: 18vh;
+  rotate: -3deg;
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 6px, var(--yellow) 6px 12px);
+}
+.scrap--grid {
+  left: 46%;
+  top: -8px;
+  width: 120px;
+  height: 22px;
+  rotate: -1.5deg;
+  background:
+    linear-gradient(rgba(42, 75, 255, 0.35) 1px, transparent 1px) 0 0 / 8px 8px,
+    linear-gradient(90deg, rgba(42, 75, 255, 0.35) 1px, transparent 1px) 0 0 / 8px 8px,
+    var(--punk-paper);
+}
+.staple {
+  width: 26px;
+  height: 5px;
+  border-radius: 2px;
+  background: linear-gradient(#f4f4f4, #8a8a8a);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.7);
+}
+.staple--a { top: 132px; left: 22px; rotate: 8deg; }
+.staple--b { bottom: 120px; right: 26px; rotate: -12deg; }
+
+/* ransom-note titles (letters built by src/ui/ransom.ts) */
+.punk .chapter__title {
+  animation: none;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(3px 3px 0 var(--ink));
+  line-height: 1.08;
+}
+.punk .chapter__inner .chapter__title {
+  font-size: clamp(2.3rem, 4.6vw, 4rem);
+}
+.rnw {
+  display: inline-block;
+  white-space: nowrap;
+}
+.rn {
+  display: inline-block;
+  margin: 0 0.02em;
+  padding: 0.04em 0.09em 0;
+  font-size: calc(1em * var(--s, 1));
+  line-height: 1;
+  color: var(--ink);
+  background: var(--punk-paper);
+  transform: translateY(var(--y, 0)) rotate(var(--r, 0deg));
+  text-shadow: none;
+}
+.rn--0 { background: var(--punk-paper); }
+.rn--1 { background: var(--ink); color: var(--punk-paper); }
+.rn--2 { background: var(--magenta); }
+.rn--3 { background: var(--yellow); }
+.rn--4 {
+  background: radial-gradient(circle, rgba(0, 0, 0, 0.28) 30%, transparent 33%) 0 0 / 5px 5px, var(--punk-news);
+}
+.rn--5 { background: var(--punk-blue); color: #fff; }
+.rn-cut0 { clip-path: polygon(2% 4%, 96% 0, 100% 92%, 0 100%); }
+.rn-cut1 { clip-path: polygon(0 0, 100% 6%, 97% 100%, 4% 95%); }
+.rn-cut2 { clip-path: polygon(5% 0, 100% 2%, 95% 97%, 0 92%, 3% 50%); }
+
+/* cards: a torn sheet taped onto the page, with offset paper layers underneath */
+.punk .caption {
+  background:
+    linear-gradient(rgba(250, 240, 190, 0.6), rgba(250, 240, 190, 0.6)) 50% 0 / 110px 22px no-repeat,
+    repeating-linear-gradient(0deg, transparent 0 27px, rgba(42, 75, 255, 0.16) 27px 28px),
+    linear-gradient(160deg, #15122b, #0b0a18);
+  outline: 2px dashed color-mix(in srgb, var(--fg) 55%, transparent);
+  outline-offset: -9px;
+  box-shadow: 8px 7px 0 var(--magenta), 15px 13px 0 var(--ink), -7px 5px 0 var(--yellow);
+  rotate: -0.8deg;
+}
+.punk .chapter--right .caption {
+  rotate: 0.9deg;
+}
+.punk .caption::before {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 4px),
+    radial-gradient(circle, var(--accent) 30%, transparent 33%) 0 0 / 11px 11px;
+  opacity: 0.35;
+}
+.punk .caption::after {
+  border: 0;
+  background: var(--punk-news);
+  clip-path: var(--jag);
+  inset: auto -10px -20px auto;
+  width: 44%;
+  height: 16px;
+  transform: rotate(-2deg);
+  animation: none;
+  opacity: 0.9;
+}
+
+/* drawer and dialogs: photocopied notebook paper */
+.punk .panel,
+.punk .modal__box,
+.punk .music-menu {
+  background:
+    linear-gradient(90deg, transparent 2.1rem, rgba(255, 45, 111, 0.45) 2.1rem 2.2rem, transparent 2.2rem),
+    repeating-linear-gradient(0deg, transparent 0 25px, rgba(42, 75, 255, 0.2) 25px 26px),
+    var(--punk-paper);
+}
+.punk .modal__box {
+  rotate: -0.6deg;
+  box-shadow: 8px 8px 0 var(--ink), 14px 14px 0 var(--magenta), -6px -6px 0 var(--yellow);
+}
+.punk .stat:nth-child(odd) { rotate: -1.2deg; }
+.punk .stat:nth-child(3n) { rotate: 1.4deg; }
+
+/* comic SFX word in the punk universe: cut letters on yellow */
+.sfx--punk span {
+  display: inline-block;
+  padding: 0.05em 0.25em;
+  color: var(--ink);
+  background: var(--yellow);
+  clip-path: var(--jag);
+  -webkit-text-stroke: 0;
+}
+
+@media (max-width: 760px) {
+  .tape { width: 84px; height: 24px; }
+  .tape--tl { top: 58px; }
+  .scrap--grid, .staple--a { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collage i { animation: none; }
+}

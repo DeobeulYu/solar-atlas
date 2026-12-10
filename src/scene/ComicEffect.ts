@@ -12,6 +12,9 @@ import { BlendFunction, Effect, EffectAttribute } from 'postprocessing';
  *  - scroll: direction-aware streaks that follow scroll velocity
  *  - paper grain
  * uStyle = persistent Multiverse look (0 realistic … 1 full), uGlitch = burst intensity 0..1.
+ * uPunk = the third universe: a hand-made punk zine collage (0 off … 1 full). Generic
+ *   cut-and-paste techniques only — torn paper scraps, photocopy, riso duotone, newsprint
+ *   dots, misaligned and slightly rotated pieces that re-cut at a jerky frame rate.
  */
 const fragment = /* glsl */ `
 uniform float uStyle;
@@ -20,14 +23,51 @@ uniform float uStep;
 uniform float uVel;
 uniform vec3 uAccent;
 uniform float uPx;
+uniform float uPunk;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
   float g = uGlitch;
   float S = uStyle;
+  float P = uPunk;
   vec2 st = uv;
+
+  // ---- punk collage: the screen is cut into paper scraps (Voronoi cells) ----
+  float aspect = resolution.x / resolution.y;
+  vec2 cp = uv * vec2(aspect, 1.0) * 2.6;
+  float boil = floor(uStep / 3.0);            // scraps re-cut ~4 times a second
+  vec2 cid = vec2(0.0), cnb = vec2(0.0);
+  vec2 ca = vec2(0.0), cb = vec2(0.0);
+  float d1 = 9.0, d2 = 9.0;
+  if (P > 0.001) {
+    vec2 ip = floor(cp);
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 id = ip + vec2(float(i), float(j));
+      vec2 o = vec2(hash(id), hash(id + 17.3)) * 0.8 + 0.1
+             + (vec2(hash(id + boil), hash(id + boil + 5.1)) - 0.5) * 0.05;
+      vec2 q = id + o;
+      float d = dot(cp - q, cp - q);
+      if (d < d1) { d2 = d1; cb = ca; cnb = cid; d1 = d; ca = q; cid = id; }
+      else if (d < d2) { d2 = d; cb = q; cnb = id; }
+    }
+    // every scrap is pasted a little off and a little turned
+    float hc = hash(cid + 3.7);
+    float an = (hc - 0.5) * 0.09 * P;
+    vec2 cuv = ca / 2.6 / vec2(aspect, 1.0);
+    vec2 rel = (uv - cuv) * vec2(aspect, 1.0);
+    rel = mat2(cos(an), -sin(an), sin(an), cos(an)) * rel;
+    st = cuv + rel / vec2(aspect, 1.0);
+    st += (vec2(hash(cid + 1.0), hash(cid + 2.0)) - 0.5) * 0.022 * P
+        + (vec2(hash(cid + boil * 1.3), hash(cid + boil * 2.1)) - 0.5) * 0.003 * P;
+  }
 
   // slice displacement (glitch)
   float rows = 18.0 + 30.0 * hash(vec2(uStep, 3.0));
@@ -102,8 +142,58 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float streak = pickCol * smoothstep(0.0, 0.25, seg) * (1.0 - smoothstep(0.35, 0.75, seg));
   col += uAccent * streak * sv * 0.75 * S;
 
+  // ---- punk collage treatments, one per scrap ----
+  if (P > 0.001) {
+    float h = hash(cid + 9.1);
+    float Lc = luma(col);
+    vec3 paperC = vec3(0.95, 0.92, 0.84);
+    vec3 pk = col;
+    float grain = hash(fc + boil * 7.0);
+    if (h < 0.22) {
+      // photocopy: hard threshold, toner speckle, a dark copier streak
+      float th = 0.3 + (grain - 0.5) * 0.22;
+      float v = step(th, Lc);
+      float streak = step(0.93, hash(vec2(floor(fc.x / 3.0), cid.x + boil)));
+      pk = mix(vec3(0.06), paperC, v) * (1.0 - streak * 0.35);
+    } else if (h < 0.44) {
+      // riso duotone in loud inks
+      float k = hash(cid + 4.4);
+      // (linear light — these land as deep navy / near-black / plum on screen)
+      vec3 dark = k < 0.33 ? vec3(0.008, 0.014, 0.12) : k < 0.66 ? vec3(0.006, 0.004, 0.01) : vec3(0.05, 0.006, 0.08);
+      vec3 lite = k < 0.33 ? vec3(1.0, 0.24, 0.55) : k < 0.66 ? vec3(0.78, 1.0, 0.12) : vec3(1.0, 0.86, 0.1);
+      pk = mix(dark, lite, smoothstep(0.08, 0.65, Lc + (grain - 0.5) * 0.08));
+    } else if (h < 0.62) {
+      // newsprint: coarse grey dot screen on yellowed paper
+      vec2 gq = mat2(0.866, -0.5, 0.5, 0.866) * fc / 8.0;
+      float rr = sqrt(clamp(1.0 - Lc * 1.15, 0.0, 1.0)) * 0.62;
+      float dm = 1.0 - smoothstep(rr - 0.08, rr + 0.08, length(fract(gq) - 0.5));
+      pk = mix(vec3(0.9, 0.86, 0.74), vec3(0.1, 0.09, 0.1), dm) * mix(0.22, 1.0, smoothstep(0.02, 0.2, Lc));
+    } else if (h < 0.72) {
+      // magazine cut-out: neon stripes printed under the picture
+      float stripe = step(0.5, fract((fc.x + fc.y) / 14.0));
+      vec3 neon = hash(cid + 6.0) < 0.5 ? vec3(0.1, 0.85, 1.0) : vec3(1.0, 0.2, 0.5);
+      pk = mix(col, neon * (0.3 + 0.7 * stripe), (1.0 - smoothstep(0.04, 0.25, Lc)) * 0.18);
+    } else {
+      // plain scrap: the comic print, punched up
+      pk = mix(vec3(Lc), col, 1.5);
+    }
+    col = mix(col, pk, P);
+
+    // torn paper seams between scraps: ragged white fibre edge + a cast shadow
+    vec2 nab = normalize(cb - ca);
+    float bd = dot(cp - 0.5 * (ca + cb), -nab);          // distance to the cut, in cell units
+    float rag = vnoise(cp * 38.0 + boil * 0.7) * 0.016 + vnoise(cp * 9.0) * 0.009;
+    float w = 0.005 + rag;
+    float seam = 1.0 - smoothstep(w, w + 0.004, bd);
+    vec3 fibre = mix(paperC, vec3(1.0), vnoise(fc * 0.6));
+    float under = step(hash(cid + 9.9), hash(cnb + 9.9));   // the lower scrap gets the shadow
+    float shade = under * (1.0 - smoothstep(w, w + 0.05, bd)) * 0.55;
+    col *= 1.0 - shade * P;
+    col = mix(col, fibre, seam * P);
+  }
+
   // paper grain + inked frame vignette
-  col += (hash(fc + uStep * 13.0) - 0.5) * 0.05 * S;
+  col += (hash(fc + uStep * 13.0) - 0.5) * (0.05 * S + 0.06 * P);
   float vig = smoothstep(0.95, 0.55, rad);
   col *= mix(1.0, 0.55 + 0.45 * vig, S * 0.6);
 
@@ -123,6 +213,7 @@ export class ComicEffect extends Effect {
         ['uVel', new THREE.Uniform(0)],
         ['uAccent', new THREE.Uniform(new THREE.Color('#ffb347'))],
         ['uPx', new THREE.Uniform(1)],
+        ['uPunk', new THREE.Uniform(0)],
       ]),
     });
   }

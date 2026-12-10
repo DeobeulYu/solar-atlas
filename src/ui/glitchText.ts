@@ -61,8 +61,9 @@ function tick(r: Run): void {
 
 function start(el: HTMLElement): void {
   if (runs.has(el)) return;
-  const orig = el.textContent ?? '';
+  const orig = el.getAttribute('aria-label') ?? el.textContent ?? '';
   if (!orig.trim()) return;
+  delete el.dataset.rn; // a punk ransom title is re-pasted after the effect
   const chars = [...orig];
   el.setAttribute('aria-label', orig);
   el.classList.add('is-glitching');
@@ -104,7 +105,10 @@ function stop(el: HTMLElement, restore = true): void {
   el.classList.remove('is-glitching');
   el.removeAttribute('aria-label');
   const probe = r.spans.find((x) => x.isConnected);
-  if (restore && el.isConnected && probe && el.contains(probe)) el.textContent = r.orig;
+  if (restore && el.isConnected && probe && el.contains(probe)) {
+    el.textContent = r.orig;
+    el.dispatchEvent(new CustomEvent('glitch:restored', { bubbles: true }));
+  }
 }
 
 export function initGlitchText(): void {
