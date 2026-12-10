@@ -1,0 +1,357 @@
+import '@fontsource/anton/400.css';
+import '@fontsource/bangers/400.css';
+import '@fontsource/chakra-petch/400.css';
+import '@fontsource/chakra-petch/500.css';
+import '@fontsource/chakra-petch/600.css';
+import '@fontsource/chakra-petch/700.css';
+import '@fontsource/chakra-petch/700-italic.css';
+import '@fontsource/space-grotesk/400.css';
+import '@fontsource/space-grotesk/700.css';
+import './styles.css';
+import * as THREE from 'three';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { applyI18n } from './i18n';
+import { CHAPTERS } from './data/bodies';
+import { buildChapters, CHAPTER_BODY } from './ui/chapters';
+import { initSideNav } from './ui/sideNav';
+import { initLangToggles } from './ui/langToggle';
+import { getLenis, initScroll, jumpToId, reducedMotion, setNavigator } from './ui/scroll';
+import { hasWebGL, renderFallback } from './ui/fallback';
+import { onAccent, setAccent } from './ui/accent';
+import { initMultiverseToggle, multiverse } from './ui/multiverse';
+import { initCursor } from './ui/cursor';
+import { Popup } from './ui/Popup';
+import { Markers } from './ui/markers';
+import { initExplore } from './ui/explore';
+import { buildSizes } from './ui/sizes';
+import { Stage } from './scene/Stage';
+import { Starfield } from './scene/Starfield';
+import { SolarSystem } from './scene/SolarSystem';
+import { CameraRig } from './scene/CameraRig';
+import { BODY_CHAPTER, Picker } from './picking/Picker';
+import { bodyInfo } from './picking/info';
+import type { Body } from './bodies/Body';
+
+document.documentElement.classList.toggle('reduced-motion', reducedMotion);
+
+const main = document.getElementById('content')!;
+buildChapters(main);
+const sizesHost = document.querySelector<HTMLElement>('.sizes-host');
+if (sizesHost) buildSizes(sizesHost);
+setAccent('#FFB347');
+initScroll();
+const nav = initSideNav();
+initLangToggles();
+initMultiverseToggle();
+initCursor();
+applyI18n(); // after every data-i18n node exists (chapters + nav)
+
+// ---------- 3D ----------
+const canvas = document.getElementById('stage') as HTMLCanvasElement;
+if (!hasWebGL()) {
+  document.documentElement.classList.add('no-webgl');
+  canvas.remove();
+  renderFallback(document.getElementById('fallback')!);
+} else {
+  start3d();
+}
+
+function start3d(): void {
+  const stage = new Stage(canvas);
+  const mobile = window.innerWidth < 900;
+  const stars = new Starfield(stage.pixelRatio, stage.qualityLevel, reducedMotion);
+  stage.scene.add(stars.group);
+  const sys = new SolarSystem(stage.pixelRatio, stage.qualityLevel, reducedMotion);
+  stage.scene.add(sys.group);
+  const rig = new CameraRig(stage, sys, reducedMotion);
+  const popup = new Popup();
+  const picker = new Picker(canvas, stage.camera, sys, popup);
+  const allBodies: Body[] = [...sys.bodies, sys.comet.nucleus];
+  const bodyById = (id: string) => (id === 'halley' ? sys.comet.nucleus : sys.byId.get(id));
+
+  // ----- style: comic multiverse ⇄ realistic -----
+  multiverse.onStyle((v) => {
+    allBodies.forEach((b) => b.setToon(v));
+    stars.setStyle(v);
+    stage.comic.u('uStyle').value = v;
+  });
+  onAccent((hex) => (stage.comic.u('uAccent').value as THREE.Color).set(hex));
+  (stage.comic.u('uAccent').value as THREE.Color).set('#FFB347');
+
+  // ----- lazy painted textures: the current chapter first, then outward -----
+  const texWidth = (id: string) => {
+    if (id === 'earth') return mobile ? 2048 : 4096;
+    const b = bodyById(id)!;
+    if (b.cfg.parent || b.radius < 0.3) return 512;
+    return mobile ? 1024 : 2048;
+  };
+  const order = CHAPTERS.map((c) => CHAPTER_BODY[c.id]).filter((x): x is string => !!x && x !== 'sun');
+  const queue = [...new Set([...order, ...allBodies.map((b) => b.id)])];
+  let loading = false;
+  const pump = (prefer?: string) => {
+    if (prefer) {
+      const related = allBodies.filter((b) => BODY_CHAPTER[b.id] === prefer).map((b) => b.id);
+      for (const id of related.reverse()) {
+        const i = queue.indexOf(id);
+        if (i > 0) queue.unshift(...queue.splice(i, 1));
+      }
+    }
+    if (loading || !queue.length) return;
+    loading = true;
+    const id = queue.shift()!;
+    bodyById(id)!
+      .load(texWidth(id))
+      .catch((e) => console.warn('texture', id, e))
+      .finally(() => {
+        loading = false;
+        pump();
+      });
+  };
+
+  // ----- chapter hand-over: glitch burst + accent + popup reset -----
+  let active = CHAPTERS[0].id;
+  const onChapter = (id: string) => {
+    if (id === active) return;
+    active = id;
+    nav.setActive(id);
+    picker.reset();
+    for (const b of allBodies) if (b.cutOpen > 0) b.setCutaway(false, stage.camera);
+    picker.setFocus(allBodies.filter((b) => BODY_CHAPTER[b.id] === id).map((b) => b.id).concat(id === 'sun' ? ['sun'] : []));
+    pump(id);
+  };
+  picker.setFocus([]); // orbit map: tapping any body flies there
+  rig.onHandover = (_from, to) => {
+    const id = CHAPTERS[to]?.id;
+    if (!id) return;
+    if (performance.now() > 1500) multiverse.burst(0.8, 0.45, 'handover');
+    onChapter(id);
+  };
+
+  // ----- warp: tap a planet (orbit map, chips, nav rail) → appear at that planet at once,
+  // never flying through the chapters in between -----
+  const warpEl = document.getElementById('warp')!;
+  let warping = false;
+  const warpTo = (id: string) => {
+    const i = rig.indexOf(id);
+    if (i < 0 || warping) return;
+    if (rig.exploring) setExplore(false);
+    popup.hide();
+    if (reducedMotion) {
+      jumpToId(id);
+      rig.jumpTo(i);
+      return;
+    }
+    warping = true;
+    warpEl.style.setProperty('--c', CHAPTERS[i].accent);
+    warpEl.classList.remove('is-on');
+    void warpEl.offsetWidth; // restart the CSS animation
+    warpEl.classList.add('is-on');
+    multiverse.burst(1, 0.95, 'warp');
+    gsap.killTweensOf(rig, 'zoom');
+    gsap
+      .timeline({ onComplete: () => (warping = false) })
+      .to(rig, { zoom: 0.4, duration: 0.3, ease: 'power3.in' }) // rush into the current view…
+      .add(() => {
+        jumpToId(id); // …cut…
+        rig.jumpTo(i);
+        rig.zoom = 2.8;
+        pump(id);
+      })
+      .to(rig, { zoom: 1, duration: 1.1, ease: 'expo.out' }); // …and drop in on the new world
+  };
+  setNavigator(warpTo);
+  picker.onNavigate = warpTo;
+
+  // ----- buttons in the captions -----
+  const setExplore = initExplore(rig, (on) => {
+    picker.enabled = true;
+    if (on) multiverse.burst(0.5, 0.35, null);
+  });
+  document.addEventListener('click', (e) => {
+    const info = (e.target as HTMLElement).closest<HTMLElement>('[data-info]');
+    if (!info) return;
+    const id = info.dataset.info!;
+    multiverse.burst(0.4, 0.3, 'tap', { x: e.clientX, y: e.clientY });
+    bodyById(id)?.bounce();
+    popup.openPanel(bodyInfo(id));
+  });
+  main.addEventListener('click', (e) => {
+    const el = e.target as HTMLElement;
+    const inside = el.closest<HTMLElement>('[data-inside]');
+    if (inside) {
+      const id = inside.dataset.inside!;
+      const b = bodyById(id);
+      multiverse.burst(0.55, 0.35, 'tap', { x: e.clientX, y: e.clientY });
+      b?.setCutaway(true, stage.camera);
+      popup.openPanel(bodyInfo(id), () => b?.setCutaway(false, stage.camera));
+      return;
+    }
+    const ex = el.closest<HTMLElement>('[data-explore]');
+    if (ex) {
+      if (rig.activeId !== ex.dataset.explore) {
+        jumpToId(ex.dataset.explore!);
+        rig.jumpTo(rig.indexOf(ex.dataset.explore!));
+      }
+      setExplore(true);
+    }
+  });
+  // hovering a layer in the panel lights it up in the cutaway
+  document.getElementById('panel')!.addEventListener('pointerover', (e) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>('[data-layer]');
+    const b = popup.current ? bodyById(popup.current.bodyId) : null;
+    b?.highlightLayer(li ? Number(li.dataset.layer) : -1);
+  });
+
+  // ----- planet chips on the orbit map / moon chips in planet chapters -----
+  const markers = new Markers(
+    sys,
+    rig,
+    (id) => warpTo(BODY_CHAPTER[id] ?? 'overview'),
+    (id) => {
+      popup.openPanel(bodyInfo(id));
+      bodyById(id)?.bounce();
+    },
+  );
+
+  // ----- star parallax -----
+  ScrollTrigger.create({ start: 0, end: 'max', onUpdate: (self) => stars.setProgress(self.progress) });
+
+  stage.onQualityChange(() => {
+    stars.setPixelRatio(stage.pixelRatio);
+    allBodies.forEach((b) => b.setPixelRatio(stage.pixelRatio));
+    sys.comet.setPixelRatio(stage.pixelRatio);
+  });
+
+  // ----- cards & badges are fixed overlays, faded by the camera rig -----
+  const chapterEls = CHAPTERS.map((c) => {
+    const el = document.getElementById(c.id)!;
+    return { el, card: el.querySelector<HTMLElement>('.chapter__inner'), badge: el.querySelector<HTMLElement>('.badge'), played: false };
+  });
+  const visCache = new WeakMap<HTMLElement, number>();
+  const setVis = (el: HTMLElement | null, v: number) => {
+    if (!el) return;
+    const q = Math.round(v * 100) / 100;
+    if (visCache.get(el) === q) return;
+    visCache.set(el, q);
+    el.style.setProperty('--vis', String(q));
+    el.classList.toggle('is-shown', q > 0.5);
+    el.toggleAttribute('inert', q < 0.5);
+    // a card taller than the screen scrolls on its own under the wheel; otherwise the wheel moves the page
+    el.toggleAttribute('data-lenis-prevent', q > 0.5 && el.scrollHeight > el.clientHeight + 2);
+  };
+
+  // ----- the frame -----
+  let simT = 0;
+  let vel = 0;
+  stage.onTick((dt, elapsed) => {
+    multiverse.tick(elapsed);
+    const speed = reducedMotion ? 0.15 : rig.exploring ? 0.35 : 1;
+    simT += dt * speed;
+    // multiverse: the world animates "on twos" (12 fps) while the camera stays smooth
+    const t = multiverse.on && !reducedMotion ? Math.floor(simT * 12) / 12 : simT;
+    sys.update(t);
+    rig.update(dt);
+    sys.sun.update(dt, stage.camera);
+    const vh = window.innerHeight;
+    for (const b of allBodies) b.update(dt, t, stage.camera, vh, multiverse.style);
+    stars.update(dt, elapsed, stage.camera);
+
+    const ov = rig.weight('overview');
+    sys.setOrbitOpacity(0.28 + 0.72 * Math.max(ov, rig.weight('sun') * 0.4));
+
+    // scroll velocity → streaks (signed: up vs down look different)
+    const lv = getLenis()?.velocity ?? 0;
+    vel += (THREE.MathUtils.clamp(lv / 40, -1, 1) - vel) * Math.min(1, dt * 8);
+    const c = stage.comic;
+    c.u('uGlitch').value = multiverse.glitch;
+    c.u('uStep').value = multiverse.step;
+    c.u('uVel').value = reducedMotion ? 0 : vel;
+    stage.holdOnTwos = multiverse.glitch > 0.15 && multiverse.on;
+
+    // planet-first layout: the corner badge while the planet is alone, the card once you scroll on
+    rig.panel += ((popup.panelOpen ? 1 : 0) - rig.panel) * Math.min(1, dt * 6);
+    const presence = (i: number) => Math.max(0, 1 - Math.abs(rig.f - i) * 3);
+    for (let i = 1; i < chapterEls.length; i++) {
+      const ch = chapterEls[i];
+      const pr = presence(i);
+      const info = i === rig.infoIndex ? rig.info : 0;
+      setVis(ch.card, pr * info);
+      setVis(ch.badge, pr * (1 - Math.min(1, info * 2)) * (rig.exploring ? 0 : 1));
+      if (ch.card && info > 0.35 && !ch.played) {
+        ch.played = true;
+        playCard(ch.el);
+      } else if (info < 0.02 && ch.played) ch.played = false;
+    }
+
+    picker.update(performance.now());
+    popup.update(stage.camera);
+    markers.update(stage.camera, rig.exploring);
+  });
+
+  // test hook: screen position of a lat/lon on a body (used by the screenshot checks)
+  (window as unknown as Record<string, unknown>).__atlas = {
+    face(id: string, lat: number, lon: number) {
+      const b = bodyById(id)!;
+      const la = THREE.MathUtils.degToRad(lat), lo = THREE.MathUtils.degToRad(lon);
+      b.faceToward(new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo)), stage.camera);
+    },
+    screen(id: string, lat: number, lon: number) {
+      const b = bodyById(id)!;
+      const la = THREE.MathUtils.degToRad(lat), lo = THREE.MathUtils.degToRad(lon);
+      const w = b.localToWorld(new THREE.Vector3(Math.cos(la) * Math.cos(lo), Math.sin(la), -Math.cos(la) * Math.sin(lo)), 1);
+      const p = w.project(stage.camera);
+      return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+    },
+    active: () => rig.activeId,
+  };
+
+  // the orbit-map hero is chapter 0
+  nav.setActive(CHAPTERS[0].id);
+  pump();
+
+  if (!reducedMotion) {
+    gsap.from(sys.sun.group.scale, { x: 0.6, y: 0.6, z: 0.6, duration: 2.4, ease: 'power3.out' });
+  }
+  window.addEventListener('load', () => {
+    ScrollTrigger.refresh();
+    rig.measure();
+  });
+  ScrollTrigger.addEventListener('refresh', () => rig.measure());
+}
+
+// ---------- text: comic panel slam + count-ups when a card arrives ----------
+function playCard(sec: HTMLElement): void {
+  if (reducedMotion) return;
+  const tl = gsap.timeline();
+  tl.from(sec.querySelectorAll('.chapter__title, .chapter__tagline, .chapter__comp, .stat, .hint, .card__src, .actions'), {
+    y: 18,
+    opacity: 0,
+    duration: 0.4,
+    ease: 'steps(3)',
+    stagger: 0.05,
+    clearProps: 'opacity,transform',
+  });
+  sec.querySelectorAll<HTMLElement>('.stat__num').forEach((n) => {
+    const v = Number(n.dataset.value), d = Number(n.dataset.decimals);
+    const o = { v: 0 };
+    const fmt = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    tl.to(o, { v, duration: 0.9, ease: 'power2.out', onUpdate: () => (n.textContent = fmt.format(o.v)) }, 0.1);
+  });
+}
+
+if (!reducedMotion) {
+  gsap.from('.hero__title .char', { yPercent: 120, rotate: () => gsap.utils.random(-14, 14), opacity: 0, duration: 0.9, ease: 'back.out(2)', stagger: 0.05, delay: 0.3 });
+  gsap.from('.hero .eyebrow, .hero__lede, .hero .hint, .hero .actions, .scroll-cue, .site-header', { opacity: 0, y: 16, duration: 0.8, ease: 'power3.out', stagger: 0.1, delay: 0.9 });
+  // captions lean with the scroll direction — like panels whipping past
+  const skew = gsap.quickTo('.caption', 'skewY', { duration: 0.4, ease: 'power3' });
+  const settle = gsap.delayedCall(0.12, () => skew(0)).pause();
+  ScrollTrigger.create({
+    onUpdate: (self) => {
+      skew(gsap.utils.clamp(-4, 4, self.getVelocity() / -400));
+      settle.restart(true);
+    },
+  });
+  // hero lifts away
+  gsap.to('.hero__inner', { yPercent: -30, opacity: 0, ease: 'none', scrollTrigger: { trigger: '#overview', start: 'top top', end: 'bottom top', scrub: true } });
+}
