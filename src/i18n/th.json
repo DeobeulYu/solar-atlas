@@ -40,7 +40,7 @@
   "unit.ms2": "ม./วิ²",
   "progress.label": "ความคืบหน้าการเลื่อน",
   "footer.made": "ออกแบบและพัฒนาโดย",
-  "footer.name": "ชื่อของคุณ",
+  "footer.name": "DeobeulYu",
   "footer.data": "ข้อมูล",
   "footer.textures": "พื้นผิว",
   "footer.top": "กลับไปที่ดวงอาทิตย์",
@@ -77,5 +77,8 @@
   "src.features": "ชื่อและตำแหน่ง: IAU/USGS Gazetteer of Planetary Nomenclature · ข้อเท็จจริงสั้น ๆ เรียบเรียงจาก NASA Science",
   "src.earth": "แผนที่: Natural Earth (สาธารณสมบัติ) · เมืองหลวง ประชากร และพื้นที่: world-countries (ข้อมูล UN/CIA World Factbook)",
   "sfx.warp": "วาร์ป!",
-  "card.dim": "แผงข้อมูล"
+  "card.dim": "แผงข้อมูล",
+  "music.on": "เพลง: เปิด",
+  "music.off": "เพลง",
+  "music.title": "เล่น/หยุดเพลงอวกาศแนว R&B (สร้างสดในเบราว์เซอร์)"
 }

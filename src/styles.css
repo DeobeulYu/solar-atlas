@@ -2617,3 +2617,66 @@ main {
     display: none;
   }
 }
+
+/* =====================================================================
+   Pass 3 — fixes + colour key, ring / asteroid picks, glitch titles, music
+   ===================================================================== */
+/* the close button sits above the page content (the body used to cover all but its edge) */
+.panel__close {
+  z-index: 6;
+}
+.panel__close::before {
+  content: '';
+  position: absolute;
+  inset: -8px; /* a bigger, forgiving hit area */
+}
+/* highlight band follows each wrapped line of the title */
+.panel__title {
+  width: auto;
+  max-width: calc(100% - 3.5rem);
+  background: none;
+  padding: 0;
+}
+.panel__title .ttl {
+  padding: 0 0.2rem;
+  background: linear-gradient(transparent 58%, color-mix(in srgb, var(--accent) 75%, transparent) 58% 90%, transparent 90%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* ===================== Pass 4: music · colour key · glitch title · orbiters ===================== */
+.music { background: var(--cyan); color: var(--ink); transform: rotate(-1.5deg); }
+.music[aria-pressed='false'] { background: #2b2f45; color: #fff; }
+.music__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+.music__bars i { width: 3px; height: 30%; background: currentColor; border-radius: 1px; }
+.music[aria-pressed='true'] .music__bars i { animation: eq 0.9s ease-in-out infinite alternate; }
+.music__bars i:nth-child(2) { animation-delay: -0.3s !important; }
+.music__bars i:nth-child(3) { animation-delay: -0.55s !important; }
+.music__bars i:nth-child(4) { animation-delay: -0.15s !important; }
+@keyframes eq { 0% { height: 20%; } 100% { height: 100%; } }
+@media (max-width: 760px) { .music .mv__label { display: none; } .music { padding: 0 0.6rem; } }
+@media (prefers-reduced-motion: reduce) { .music[aria-pressed='true'] .music__bars i { animation: none; height: 70%; } }
+
+/* colour swatches */
+.swatch { display: inline-block; width: 0.95em; height: 0.95em; margin-right: 0.4em; vertical-align: -0.1em; background: var(--sw); border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); transform: rotate(-4deg); flex: none; }
+.swatch--big { width: 3rem; height: 3rem; margin: 0; background: radial-gradient(circle, rgba(0,0,0,.22) 30%, transparent 33%) 0 0 / 6px 6px, var(--sw); }
+.colour { margin: 1.1rem 0; padding: 0.85rem 0.9rem; border: 2px solid var(--ink); background: color-mix(in srgb, var(--sw) 22%, #fffaf0); color: var(--ink); box-shadow: 4px 4px 0 var(--ink); position: relative; }
+.colour__title { display: inline-block; font-family: var(--font-sfx); letter-spacing: 0.06em; font-size: 0.95rem; color: var(--ink); background: var(--yellow); border: 2px solid var(--ink); padding: 0.05rem 0.45rem; transform: rotate(-1.5deg); margin: 0 0 0.6rem; }
+.colour__title:not(:first-child) { margin-top: 1rem; }
+.colour__here { display: flex; gap: 0.8rem; align-items: flex-start; }
+.colour__here b { display: block; font-size: 1.05rem; margin-bottom: 0.2rem; }
+.colour__here span { font-size: 0.9rem; opacity: 0.9; line-height: 1.45; }
+.colour__key { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.colour__key li { display: flex; gap: 0.5rem; align-items: flex-start; font-size: 0.8rem; line-height: 1.4; padding: 0.3rem 0.4rem; border: 1px dashed transparent; opacity: 0.72; }
+.colour__key li b { display: block; font-size: 0.86rem; }
+.colour__key li { opacity: 0.8; }
+.colour__key li.is-on { opacity: 1; border: 2px solid var(--ink); background: #fff; box-shadow: 3px 3px 0 var(--magenta); }
+.colour__key .swatch { margin-top: 0.15em; }
+.colour__note { font-size: 0.72rem; opacity: 0.6; margin: 0.7rem 0 0; }
+.tag__name .swatch { width: 0.8em; height: 0.8em; }
+
+/* glitching English headline */
+.is-glitching .gw { display: inline-block; white-space: nowrap; }
+.is-glitching .gch { display: inline-block; transition: transform 60ms steps(2); }
+.is-glitching .gch.is-hot { color: var(--magenta); text-shadow: -2px 0 var(--cyan), 2px 0 var(--yellow); }
+.chapter__title, .chapter__alt, .panel__title, .panel__alt, .badge__name { cursor: crosshair; }

@@ -21,6 +21,8 @@ import { hasWebGL, renderFallback } from './ui/fallback';
 import { onAccent, setAccent } from './ui/accent';
 import { initMultiverseToggle, multiverse } from './ui/multiverse';
 import { initCursor } from './ui/cursor';
+import { initMusicToggle, music } from './ui/music';
+import { initGlitchText } from './ui/glitchText';
 import { Popup } from './ui/Popup';
 import { Markers } from './ui/markers';
 import { initExplore } from './ui/explore';
@@ -45,6 +47,9 @@ const nav = initSideNav();
 initLangToggles();
 initMultiverseToggle();
 initCursor();
+initMusicToggle();
+initGlitchText();
+multiverse.onSfx.push((k) => (k === 'warp' ? music.riser() : k === 'tap' ? music.blip() : undefined));
 applyI18n(); // after every data-i18n node exists (chapters + nav)
 
 // ---------- 3D ----------
@@ -136,6 +141,8 @@ function start3d(): void {
     const i = rig.indexOf(id);
     if (i < 0 || warping) return;
     if (rig.exploring) setExplore(false);
+    gsap.killTweensOf(rig.offset);
+    rig.offset.set(0, 0, 0);
     popup.hide();
     if (reducedMotion) {
       jumpToId(id);
@@ -164,7 +171,7 @@ function start3d(): void {
   picker.onNavigate = warpTo;
 
   // ----- buttons in the captions -----
-  const setExplore = initExplore(rig, (on) => {
+  const setExplore = initExplore(rig, stage.camera, (x, y) => picker.probe(x, y), (pan) => (picker.onPan = pan), (on) => {
     picker.enabled = true;
     if (on) multiverse.burst(0.5, 0.35, null);
   });
@@ -304,6 +311,28 @@ function start3d(): void {
       return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
     },
     active: () => rig.activeId,
+    /** screen position of a world point (ring radius r in planet radii at angle a; belt rock i) */
+    ring(id: string, r: number, a: number) {
+      const b = sys.byId.get(id)!;
+      const w = b.rings!.localToWorld(new THREE.Vector3(Math.cos(a) * r * b.radius, Math.sin(a) * r * b.radius, 0));
+      const p = w.project(stage.camera);
+      return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, z: p.z };
+    },
+    rock(i: number) {
+      const m = new THREE.Matrix4();
+      sys.asteroidsNear.getMatrixAt(i, m);
+      const p = new THREE.Vector3().setFromMatrixPosition(m).applyMatrix4(sys.asteroidsNear.matrixWorld).project(stage.camera);
+      return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, z: p.z };
+    },
+    world(id: string) {
+      const p = bodyById(id)!.root.position.clone().project(stage.camera);
+      return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight, z: p.z };
+    },
+    zoom: () => rig.zoom,
+    probe: (x: number, y: number) => {
+      const h = picker.probe(x, y);
+      return h ? { body: h.body?.id ?? null, d: h.point.distanceTo(stage.camera.position) } : null;
+    },
   };
 
   // the orbit-map hero is chapter 0

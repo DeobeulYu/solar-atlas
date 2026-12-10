@@ -40,7 +40,7 @@
   "unit.ms2": "m/s²",
   "progress.label": "Scroll progress",
   "footer.made": "Designed & built by",
-  "footer.name": "Your Name",
+  "footer.name": "DeobeulYu",
   "footer.data": "Data",
   "footer.textures": "Textures",
   "footer.top": "Back to the Sun",
@@ -77,5 +77,8 @@
   "src.features": "Names & positions: IAU/USGS Gazetteer of Planetary Nomenclature · short facts summarised from NASA Science",
   "src.earth": "Map: Natural Earth (public domain) · capitals, population & areas: world-countries (UN/CIA World Factbook data)",
   "sfx.warp": "WARP!",
-  "card.dim": "Data panel"
+  "card.dim": "Data panel",
+  "music.on": "Music on",
+  "music.off": "Music",
+  "music.title": "Play / stop the space R&B soundtrack (generated live in your browser)"
 }

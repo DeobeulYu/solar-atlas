@@ -3,6 +3,7 @@ import { gsap } from 'gsap';
 import { BODY_BY_ID, type L10n, type Lang } from '../data/bodies';
 import { getLang, onLangChange, t } from '../i18n';
 import { reducedMotion } from './scroll';
+import type { ColourEntry } from '../data/colours';
 
 export interface InfoRow {
   label: L10n;
@@ -22,6 +23,14 @@ export interface PickInfo {
   fact?: L10n;
   /** extra HTML block (composition layers etc.) — built per language */
   extra?: (lang: Lang) => string;
+  /** the painted colour under the pointer and what it means */
+  colour?: { hex: string; key: string; name: L10n; what: L10n };
+  /** every colour of this world, for the colour-key legend */
+  legend?: ColourEntry[];
+  /** source line override (rings, belts, comet) */
+  source?: L10n;
+  /** ring zone to outline, in planet radii */
+  ring?: { from: number; to: number };
 }
 
 export type IconName =
@@ -38,7 +47,11 @@ export type IconName =
   | 'landing'
   | 'ice'
   | 'region'
-  | 'planet';
+  | 'planet'
+  | 'ring'
+  | 'rock'
+  | 'comet'
+  | 'colour';
 
 const ICONS: Record<IconName, string> = {
   country: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
@@ -55,6 +68,10 @@ const ICONS: Record<IconName, string> = {
   ice: '<path d="M12 2v20M3 7l18 10M21 7L3 17"/>',
   region: '<path d="M12 22s7-7 7-12a7 7 0 0 0-14 0c0 5 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/>',
   planet: '<circle cx="12" cy="12" r="6"/><ellipse cx="12" cy="12" rx="11" ry="3.5" transform="rotate(-20 12 12)"/>',
+  ring: '<ellipse cx="12" cy="12" rx="10.5" ry="4"/><ellipse cx="12" cy="12" rx="6" ry="2"/>',
+  rock: '<path d="M4 14l3-7 6-3 6 4 1 7-5 5-8-1z"/><path d="M9 11l2 2M14 9l1 3"/>',
+  comet: '<circle cx="17" cy="7" r="3.2"/><path d="M14.5 9.5L3 21M13 7L5 15M17 10l-6 8"/>',
+  colour: '<path d="M12 3a9 9 0 1 0 0 18c1.5 0 2-1 2-2s-1-1.5-1-2.5 1-1.5 2-1.5h2a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
 };
 
 export const icon = (name: IconName) =>
@@ -68,6 +85,23 @@ interface Anchor {
   center: () => THREE.Vector3;
   /** world radius of the body — the tag is kept outside its disc */
   radius?: number;
+  /** a point in space (ring particle, asteroid, tail) — no far-side test */
+  free?: boolean;
+}
+
+/** "Colour here" block + colour key of the whole world, the picked shade highlighted. */
+function colourHtml(info: PickInfo, lang: Lang): string {
+  const c = info.colour!;
+  const th = lang === 'th';
+  return `<div class="colour" style="--sw:${c.hex}">
+    <p class="colour__title">${th ? 'สีตรงจุดที่คลิก' : 'Colour where you clicked'}</p>
+    <div class="colour__here"><i class="swatch swatch--big"></i><div><b>${esc(c.name[lang])}</b><span>${esc(c.what[lang])}</span></div></div>
+    ${info.legend?.length ? `<p class="colour__title">${th ? 'คีย์สีของดาวดวงนี้' : 'Colour key for this world'}</p>
+    <ul class="colour__key">${info.legend
+      .map((e) => `<li class="${e.key === c.key ? 'is-on' : ''}"><i class="swatch" style="--sw:${e.hex}"></i><span><b>${esc(e.name[lang])}</b>${esc(e.what[lang])}</span></li>`)
+      .join('')}</ul>
+    <p class="colour__note">${th ? 'สีในเว็บนี้ถูกวาดแบบการ์ตูนให้เห็นชัด แต่ละเฉดบอกชนิดของพื้นผิว/เมฆ/น้ำแข็ง ตามข้อมูลภารกิจของ NASA' : 'Colours here are stylised for clarity; each shade stands for a kind of ground, cloud or ice, based on NASA mission data.'}</p>` : ''}
+  </div>`;
 }
 
 export class Popup {
@@ -160,7 +194,7 @@ export class Popup {
     const other: Lang = lang === 'en' ? 'th' : 'en';
     this.tag.setAttribute('aria-label', `${info.name[lang]} — ${t('popup.more')}`);
     this.tag.innerHTML = `<span class="tag__kind">${icon(info.icon)}<span>${esc(info.kind[lang])}</span></span>
-      <span class="tag__name">${esc(info.name[lang])}</span>
+      <span class="tag__name">${info.colour ? `<i class="swatch" style="--sw:${info.colour.hex}"></i>` : ''}${esc(info.name[lang])}</span>
       <span class="tag__alt" lang="${other}">${esc(info.name[other])}</span>
       ${info.surface ? `<span class="tag__surface">${esc(info.surface[lang])}</span>` : ''}
       <span class="tag__hint">${esc(t('popup.more'))} ›</span>`;
@@ -217,13 +251,14 @@ export class Popup {
     this.panelBody.innerHTML = `
       <p class="panel__kind">${icon(info.icon)}<span>${esc(info.kind[lang])}</span>${info.surface ? `<span class="panel__surface">${esc(info.surface[lang])}</span>` : ''}</p>
       <span class="dim-tag" aria-hidden="true"><b>DIM-${esc(info.bodyId.slice(0, 3).toUpperCase())}</b><span>${esc(t('card.dim'))}</span><i></i></span>
-      <h3 class="panel__title" id="panel-title">${esc(info.name[lang])}</h3>
+      <h3 class="panel__title" id="panel-title"><span class="ttl">${esc(info.name[lang])}</span></h3>
       <p class="panel__alt" lang="${other}">${esc(info.name[other])}</p>
       ${info.rows.length ? `<dl class="panel__rows">${info.rows.map((r) => `<div><dt>${esc(r.label[lang])}</dt><dd>${esc(r.value[lang])}</dd></div>`).join('')}</dl>` : ''}
+      ${info.colour ? colourHtml(info, lang) : ''}
       ${info.fact ? `<p class="panel__fact"><span class="panel__fact-k">${esc(t('popup.fact'))}</span>${esc(info.fact[lang])}</p>` : ''}
       ${info.extra ? info.extra(lang) : ''}
       ${info.uid.startsWith('body:') ? '' : `<button type="button" class="btn btn--small panel__whole" data-info="${info.bodyId}">${esc(t('popup.wholeBody'))}</button>`}
-      <p class="card__src">${esc(t(info.uid.startsWith('earth:') ? 'src.earth' : info.uid.startsWith('body:') ? 'src.label' : 'src.features'))}${
+      <p class="card__src">${info.source ? esc(info.source[lang]) : esc(t(info.uid.startsWith('earth:') ? 'src.earth' : info.uid.startsWith('body:') ? 'src.label' : 'src.features'))}${
         info.uid.startsWith('body:') ? ` <a href="${BODY_BY_ID[info.bodyId]?.source ?? 'https://science.nasa.gov/'}" target="_blank" rel="noopener">NASA Planetary Fact Sheet</a> · <a href="https://science.nasa.gov/solar-system/" target="_blank" rel="noopener">NASA Science</a>` : ''
       }</p>`;
   }
@@ -235,7 +270,7 @@ export class Popup {
     const c = this.anchor.center();
     const normal = this.v.copy(w).sub(c).normalize();
     const toCam = w.clone().sub(camera.position).negate().normalize();
-    const facing = normal.dot(toCam) > 0.06;
+    const facing = this.anchor.free || normal.dot(toCam) > 0.06;
     const p = w.clone().project(camera);
     const x = (p.x * 0.5 + 0.5) * window.innerWidth;
     const y = (-p.y * 0.5 + 0.5) * window.innerHeight;

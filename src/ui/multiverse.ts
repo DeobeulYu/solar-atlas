@@ -78,7 +78,11 @@ class Multiverse {
     if (sfx) this.sfx(sfx, at);
   }
 
+  /** sound hooks (the music engine plays a riser / blip) */
+  readonly onSfx: ((kind: SfxKind) => void)[] = [];
+
   private sfx(kind: SfxKind, at?: { x: number; y: number }): void {
+    this.onSfx.forEach((f) => f(kind));
     if (!this.sfxHost) this.sfxHost = document.getElementById('sfx');
     if (!this.sfxHost) return;
     const words: Record<string, string[]> = {

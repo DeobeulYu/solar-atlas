@@ -57,6 +57,14 @@ export class CameraRig {
   private lastHandover = 0;
   zoom = 1;
   exploring = false;
+  /** explore: extra pan added to camera + target (zoom-to-cursor, drag-to-pan) */
+  readonly offset = new THREE.Vector3();
+  /** explore: a world (moon…) the view follows while zoomed toward it */
+  follow: { position: THREE.Vector3; radius: number } | null = null;
+  private followLast = new THREE.Vector3();
+  private followFresh = false;
+  /** last look-at point (before the offset) */
+  readonly lookAt = new THREE.Vector3();
   /** 0..1 dwell progress inside the current chapter */
   dwell = 0;
   /** 0..1 how far the info card of the current chapter is in (planet slides aside) */
@@ -165,6 +173,12 @@ export class CameraRig {
 
   private shots = [0, 1, 2, 3].map(() => ({ pos: new THREE.Vector3(), target: new THREE.Vector3(), fx: 0, fy: 0 }));
 
+  setFollow(f: { position: THREE.Vector3; radius: number } | null): void {
+    if (f && this.follow?.position === f.position) return;
+    this.follow = f;
+    this.followFresh = true;
+  }
+
   update(dt: number): void {
     const s = window.scrollY;
     const n = this.ids.length;
@@ -206,6 +220,23 @@ export class CameraRig {
     const hop = s1.pos.distanceTo(s2.pos);
     cam.position.y += Math.sin(Math.PI * t) * Math.min(hop * 0.22, 60);
     const target = this.tmp.a.copy(s1.target).lerp(s2.target, t);
+    this.lookAt.copy(target);
+    if (this.follow) {
+      // keep the followed moon still on screen while it orbits (motion relative to the framed planet)
+      const rel = this.tmp.b.copy(this.follow.position).sub(target);
+      if (this.followFresh) this.followFresh = false;
+      else this.offset.add(rel).sub(this.followLast);
+      this.followLast.copy(rel);
+    }
+    cam.position.add(this.offset);
+    target.add(this.offset);
+    // never fly inside a world
+    for (const b of [...this.sys.bodies, { root: this.sys.sun.group, radius: this.sys.sun.radius * 1.1 }]) {
+      const P = b.root.position;
+      const min = b.radius * 1.25 + 0.06;
+      const d = cam.position.distanceTo(P);
+      if (d < min) cam.position.sub(P).multiplyScalar(min / Math.max(1e-4, d)).add(P);
+    }
     cam.lookAt(target);
     this.stage.setFraming(s1.fx + (s2.fx - s1.fx) * t, s1.fy + (s2.fy - s1.fy) * t);
 

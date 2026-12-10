@@ -71,6 +71,9 @@ export class SolarSystem {
   private orbitGroup = new THREE.Group();
   readonly asteroids: THREE.InstancedMesh;
   readonly kuiper: THREE.InstancedMesh;
+  /** close-up swarms around Ceres / Pluto so belt rocks are big enough to tap and zoom into */
+  readonly asteroidsNear: THREE.InstancedMesh;
+  readonly kuiperNear: THREE.InstancedMesh;
   readonly comet: Comet;
 
   constructor(pixelRatio: number, quality: number, reduced: boolean) {
@@ -129,7 +132,9 @@ export class SolarSystem {
     const k = quality === 0 ? 1 : quality === 1 ? 0.55 : 0.3;
     this.asteroids = makeBelt(Math.round(3200 * k), 46, 56, 1.6, 0.05, 0.16, ['#6b625a', '#857a70', '#4f4943', '#9a8d7f'], 7);
     this.kuiper = makeBelt(Math.round(3600 * k), 150, 196, 7, 0.08, 0.26, ['#9fb4c4', '#c4d3dc', '#7f8fa0', '#d9c7b8'], 9);
-    this.group.add(this.asteroids, this.kuiper);
+    this.asteroidsNear = makeBelt(70, 0.75, 2.1, 0.7, 0.018, 0.075, ['#6b625a', '#857a70', '#4f4943', '#9a8d7f'], 17);
+    this.kuiperNear = makeBelt(60, 0.7, 1.9, 0.8, 0.02, 0.08, ['#9fb4c4', '#c4d3dc', '#7f8fa0', '#d9c7b8'], 19);
+    this.group.add(this.asteroids, this.kuiper, this.asteroidsNear, this.kuiperNear);
 
     this.comet = new Comet(quality);
     this.group.add(this.comet.group);
@@ -161,6 +166,10 @@ export class SolarSystem {
     }
     this.asteroids.rotation.y = t * 0.004;
     this.kuiper.rotation.y = t * 0.0012;
+    this.asteroidsNear.position.copy(this.byId.get('ceres')!.root.position);
+    this.asteroidsNear.rotation.y = t * 0.02;
+    this.kuiperNear.position.copy(this.byId.get('pluto')!.root.position);
+    this.kuiperNear.rotation.y = t * 0.012;
     this.comet.update(t);
   }
 
@@ -245,9 +254,9 @@ void main(){
 export class Comet {
   readonly group = new THREE.Group();
   readonly nucleus: Body;
-  private ion: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private dust: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private coma: THREE.Sprite;
+  readonly ion: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly dust: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  readonly coma: THREE.Sprite;
   /** semi-major axis, eccentricity (Halley: e = 0.967) */
   readonly a = 92;
   readonly e = 0.967;

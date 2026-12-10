@@ -72,7 +72,8 @@ export class Body {
   readonly mat: THREE.ShaderMaterial;
   private atmo?: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private clouds?: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  private rings?: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial>;
+  /** ring disc (Saturn, Uranus) — picked by the Picker against its plane */
+  rings?: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial>;
   private cutFaces: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = [];
   private cutMat?: THREE.ShaderMaterial;
 
@@ -421,6 +422,22 @@ export class Body {
     const lat = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(local.y, -1, 1)));
     const lon = THREE.MathUtils.radToDeg(Math.atan2(-local.z, local.x));
     return { lat, lon, local };
+  }
+
+  /** Painted colour under (lat, lon): the most common colour in a small patch, ink lines ignored. */
+  sampleColour(lat: number, lon: number): [number, number, number][] | null {
+    if (!this.loaded) return null;
+    const img = (this.mat.uniforms.uMap.value as THREE.Texture).image as HTMLCanvasElement | undefined;
+    if (!img || typeof (img as HTMLCanvasElement).getContext !== 'function') return null;
+    const ctx = img.getContext('2d');
+    if (!ctx) return null;
+    const W = img.width, H = img.height;
+    const n = Math.max(3, Math.round(W / 512));
+    const x = Math.floor(((lon + 180) / 360) * W) - n, y = Math.floor(((90 - lat) / 180) * H) - n;
+    const data = ctx.getImageData(Math.max(0, Math.min(W - 2 * n - 1, x)), Math.max(0, Math.min(H - 2 * n - 1, y)), 2 * n + 1, 2 * n + 1).data;
+    const px: [number, number, number][] = [];
+    for (let i = 0; i < data.length; i += 4) px.push([data[i], data[i + 1], data[i + 2]]);
+    return px;
   }
 
   /** Local unit direction → current world position on the surface (slightly lifted). */
