@@ -2,13 +2,24 @@ import { getLang, onLangChange } from '../i18n';
 import { reducedMotion } from './scroll';
 
 /**
- * Hover a world's name heading → its ENGLISH line glitches: letters scramble, swap places
- * and flip upside-down / sideways every few frames. Leaving restores the exact text.
+ * Hover a world's name heading → its ENGLISH line plays a "type-shift": letters flip
+ * upside-down (vertical only — no sideways mirroring, no swapping places) while their
+ * typeface keeps changing — one letter at a time, then the whole word at once, like a
+ * timeline-hopping infographic. Leaving restores the exact text.
  * Pairs: card title + alt line, panel title + alt line, side-nav badge.
  */
 const TRIGGERS = '.chapter__title, .chapter__alt, .panel__title, .panel__alt, .badge__name';
-const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&*+=?!<>/\\[]{}ΔΣΩΨЖЯ';
-const FLIPS = ['scaleY(-1)', 'scaleX(-1)', 'rotate(180deg)', 'rotate(90deg)', 'rotate(-90deg)', 'skewX(-18deg)'];
+/** typefaces the letters hop between (self-hosted ones first, then common system faces) */
+const FONTS: { f: string; s?: string; w?: number }[] = [
+  { f: "'Anton', Impact, sans-serif" },
+  { f: "'Bangers', Impact, sans-serif" },
+  { f: "'Space Grotesk', sans-serif", w: 700 },
+  { f: "'Chakra Petch', sans-serif", w: 700, s: 'italic' },
+  { f: "Georgia, 'Times New Roman', serif", w: 700, s: 'italic' },
+  { f: "'Courier New', ui-monospace, monospace", w: 700 },
+  { f: "'Times New Roman', Times, serif", w: 400 },
+  { f: "'Trebuchet MS', 'Segoe UI', sans-serif", w: 800 },
+];
 
 interface Run {
   el: HTMLElement;
@@ -16,6 +27,7 @@ interface Run {
   timer: number;
   spans: HTMLSpanElement[];
   chars: string[];
+  n: number;
 }
 const runs = new Map<HTMLElement, Run>();
 
@@ -31,25 +43,19 @@ function englishOf(trigger: HTMLElement): HTMLElement | null {
 }
 
 function tick(r: Run): void {
-  const n = r.spans.length;
-  // occasionally two letters trade places
-  const swap = Math.random() < 0.5 && n > 2 ? [Math.floor(Math.random() * n), Math.floor(Math.random() * n)] : null;
+  r.n++;
+  // every few beats the whole word jumps to one typeface together
+  const together = r.n % 6 === 0 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null;
   r.spans.forEach((s, i) => {
-    const base = r.chars[i];
-    if (base === ' ') return;
+    if (r.chars[i] === ' ') return;
     const roll = Math.random();
-    let ch = base;
-    let tf = '';
-    if (roll < 0.22) ch = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-    else if (roll < 0.45) tf = FLIPS[Math.floor(Math.random() * FLIPS.length)];
-    else if (roll < 0.52) {
-      ch = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
-      tf = FLIPS[Math.floor(Math.random() * 2)];
-    }
-    if (swap && (i === swap[0] || i === swap[1])) ch = r.chars[i === swap[0] ? swap[1] : swap[0]];
-    s.textContent = ch;
-    s.style.transform = tf;
-    s.classList.toggle('is-hot', ch !== base || tf !== '');
+    const font = together ?? (roll < 0.6 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null);
+    const flip = Math.random() < 0.3;
+    s.style.fontFamily = font ? font.f : '';
+    s.style.fontWeight = font?.w ? String(font.w) : '';
+    s.style.fontStyle = font?.s ?? '';
+    s.style.transform = flip ? 'scaleY(-1)' : '';
+    s.classList.toggle('is-hot', flip || !!font);
   });
 }
 
@@ -82,9 +88,11 @@ function start(el: HTMLElement): void {
     }
     word.appendChild(s);
   }
-  const r: Run = { el, orig, spans, chars, timer: 0 };
+  // lock each letter's width so changing typefaces never re-wraps the heading
+  for (const sp of spans) if (sp.isConnected) sp.style.width = `${sp.getBoundingClientRect().width}px`;
+  const r: Run = { el, orig, spans, chars, timer: 0, n: 0 };
   tick(r);
-  r.timer = window.setInterval(() => tick(r), 75);
+  r.timer = window.setInterval(() => tick(r), 90);
   runs.set(el, r);
 }
 

@@ -424,6 +424,13 @@ export class Body {
     return { lat, lon, local };
   }
 
+  /** The painted equirect map (canvas), once the texture is ready. */
+  paintCanvas(): HTMLCanvasElement | null {
+    if (!this.loaded) return null;
+    const img = (this.mat.uniforms.uMap.value as THREE.Texture).image as HTMLCanvasElement | undefined;
+    return img && typeof img.getContext === 'function' ? img : null;
+  }
+
   /** Painted colour under (lat, lon): the most common colour in a small patch, ink lines ignored. */
   sampleColour(lat: number, lon: number): [number, number, number][] | null {
     if (!this.loaded) return null;

@@ -11,7 +11,7 @@ import './styles.css';
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { applyI18n } from './i18n';
+import { applyI18n, getLang } from './i18n';
 import { CHAPTERS } from './data/bodies';
 import { buildChapters, CHAPTER_BODY } from './ui/chapters';
 import { initSideNav } from './ui/sideNav';
@@ -23,6 +23,10 @@ import { initMultiverseToggle, multiverse } from './ui/multiverse';
 import { initCursor } from './ui/cursor';
 import { initMusicToggle, music } from './ui/music';
 import { initGlitchText } from './ui/glitchText';
+import { closeModal, openModal } from './ui/modal';
+import { renderColourPreview } from './ui/colourPreview';
+import { gasHtml } from './ui/gasPanel';
+import { initQuiz } from './ui/quiz';
 import { Popup } from './ui/Popup';
 import { Markers } from './ui/markers';
 import { initExplore } from './ui/explore';
@@ -49,6 +53,7 @@ initMultiverseToggle();
 initCursor();
 initMusicToggle();
 initGlitchText();
+initQuiz();
 multiverse.onSfx.push((k) => (k === 'warp' ? music.riser() : k === 'tap' ? music.blip() : undefined));
 applyI18n(); // after every data-i18n node exists (chapters + nav)
 
@@ -172,6 +177,11 @@ function start3d(): void {
 
   // ----- buttons in the captions -----
   const setExplore = initExplore(rig, stage.camera, (x, y) => picker.probe(x, y), (pan) => (picker.onPan = pan), (on) => {
+    if (!on) {
+      flyTween?.kill();
+      flyTween = null;
+      for (const b of allBodies) if (b.cutOpen > 0 && !popup.panelOpen) b.setCutaway(false, stage.camera);
+    }
     picker.enabled = true;
     if (on) multiverse.burst(0.5, 0.35, null);
   });
@@ -203,12 +213,110 @@ function start3d(): void {
       setExplore(true);
     }
   });
-  // hovering a layer in the panel lights it up in the cutaway
-  document.getElementById('panel')!.addEventListener('pointerover', (e) => {
+  // ----- fly up close to any world (moons too) and optionally open it up -----
+  let flyTween: gsap.core.Tween | null = null;
+  const flyTo = (id: string, inside: boolean) => {
+    const b = bodyById(id);
+    if (!b) return;
+    const chapter = BODY_CHAPTER[id];
+    if (chapter && rig.activeId !== chapter) {
+      jumpToId(chapter);
+      rig.jumpTo(rig.indexOf(chapter));
+    }
+    setExplore(true);
+    rig.setFollow(null);
+    flyTween?.kill();
+    multiverse.burst(0.6, 0.4, 'warp');
+    requestAnimationFrame(() => {
+      const cam = stage.camera;
+      const start = rig.offset.clone();
+      const z0 = rig.zoom;
+      const T = rig.lookAt.clone().add(rig.offset);
+      const D = cam.position.distanceTo(T) / Math.max(0.01, rig.zoom);
+      const z1 = Math.min(1, Math.max(0.01, (b.radius * (inside ? 4.6 : 4.2)) / D));
+      const proxy = { t: 0 };
+      flyTween = gsap.to(proxy, {
+        t: 1,
+        duration: reducedMotion ? 0.01 : 1.5,
+        ease: 'power3.inOut',
+        onUpdate: () => {
+          rig.offset.copy(start).lerp(b.root.position.clone().sub(rig.lookAt), proxy.t);
+          rig.zoom = z0 + (z1 - z0) * proxy.t;
+        },
+        onComplete: () => {
+          flyTween = null;
+          rig.setFollow({ position: b.root.position, radius: b.radius });
+          if (inside) b.setCutaway(true, cam);
+        },
+      });
+    });
+  };
+
+  // ----- the drawer's own buttons: fly / inside / layers / colour key / gases -----
+  let lockedLayer = -1;
+  const markLayer = (i: number) => {
+    document.querySelectorAll('#panel [data-layer]').forEach((n) => n.classList.toggle('is-on', Number((n as HTMLElement).dataset.layer) === i));
+  };
+  const panelEl = document.getElementById('panel')!;
+  panelEl.addEventListener('pointerover', (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>('[data-layer]');
     const b = popup.current ? bodyById(popup.current.bodyId) : null;
-    b?.highlightLayer(li ? Number(li.dataset.layer) : -1);
+    b?.highlightLayer(li ? Number(li.dataset.layer) : lockedLayer);
   });
+  const panelAct = (e: Event) => {
+    const el = e.target as HTMLElement;
+    const fly = el.closest<HTMLElement>('[data-fly]');
+    if (fly) {
+      flyTo(fly.dataset.fly!, false);
+      return;
+    }
+    const ins = el.closest<HTMLElement>('[data-inside]');
+    if (ins) {
+      const id = ins.dataset.inside!;
+      flyTo(id, true);
+      const b = bodyById(id);
+      popup.openPanel(bodyInfo(id), () => b?.setCutaway(false, stage.camera));
+      return;
+    }
+    const layer = el.closest<HTMLElement>('[data-layer]');
+    if (layer && popup.current) {
+      const i = Number(layer.dataset.layer);
+      lockedLayer = lockedLayer === i ? -1 : i;
+      markLayer(lockedLayer);
+      const b = bodyById(popup.current.bodyId);
+      if (b && b.cutOpen < 0.5 && lockedLayer >= 0) b.setCutaway(true, stage.camera);
+      b?.highlightLayer(lockedLayer);
+      return;
+    }
+    const ck = el.closest<HTMLElement>('[data-colour-key]');
+    if (ck) {
+      const id = ck.dataset.body!;
+      const cv = bodyById(id)?.paintCanvas();
+      if (!cv) return;
+      const host = openModal('', 'colour');
+      const spot = renderColourPreview(host, id, ck.dataset.colourKey!, cv, getLang());
+      const show = host.querySelector<HTMLElement>('[data-show-colour]');
+      show?.focus({ preventScroll: true });
+      show?.addEventListener('click', () => {
+        closeModal();
+        popup.closePanel();
+        if (spot) picker.pin(id, spot.lat, spot.lon);
+      });
+      return;
+    }
+    const open = el.closest<HTMLElement>('[data-open]');
+    if (open?.dataset.open?.startsWith('gas:')) openModal(gasHtml(open.dataset.open.slice(4), getLang()), 'gas');
+  };
+  panelEl.addEventListener('click', panelAct);
+  panelEl.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).matches('[data-layer]')) {
+      e.preventDefault();
+      panelAct(e);
+    }
+  });
+  popup.onRender = () => {
+    lockedLayer = -1;
+  };
 
   // ----- planet chips on the orbit map / moon chips in planet chapters -----
   const markers = new Markers(

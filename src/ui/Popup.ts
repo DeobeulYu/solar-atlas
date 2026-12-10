@@ -8,6 +8,8 @@ import type { ColourEntry } from '../data/colours';
 export interface InfoRow {
   label: L10n;
   value: L10n;
+  /** makes the cell a button that opens more detail (`gas:<bodyId>`) */
+  open?: string;
 }
 
 /** What the picker found — rendered by the tag (level 1) and the panel (level 2). */
@@ -93,12 +95,14 @@ interface Anchor {
 function colourHtml(info: PickInfo, lang: Lang): string {
   const c = info.colour!;
   const th = lang === 'th';
+  const b = info.bodyId;
   return `<div class="colour" style="--sw:${c.hex}">
     <p class="colour__title">${th ? 'สีตรงจุดที่คลิก' : 'Colour where you clicked'}</p>
     <div class="colour__here"><i class="swatch swatch--big"></i><div><b>${esc(c.name[lang])}</b><span>${esc(c.what[lang])}</span></div></div>
-    ${info.legend?.length ? `<p class="colour__title">${th ? 'คีย์สีของดาวดวงนี้' : 'Colour key for this world'}</p>
+    <button type="button" class="btn btn--small colour__where" data-colour-key="${c.key}" data-body="${b}">${th ? 'สีนี้อยู่ตรงไหนอีกบ้าง? ›' : 'Where else is this colour? ›'}</button>
+    ${info.legend?.length ? `<p class="colour__title">${th ? 'คีย์สีของดาวดวงนี้ (แตะเพื่อดูตำแหน่ง)' : 'Colour key — tap one to see where it is'}</p>
     <ul class="colour__key">${info.legend
-      .map((e) => `<li class="${e.key === c.key ? 'is-on' : ''}"><i class="swatch" style="--sw:${e.hex}"></i><span><b>${esc(e.name[lang])}</b>${esc(e.what[lang])}</span></li>`)
+      .map((e) => `<li class="${e.key === c.key ? 'is-on' : ''}"><button type="button" class="colour__btn" data-colour-key="${e.key}" data-body="${b}"><i class="swatch" style="--sw:${e.hex}"></i><span><b>${esc(e.name[lang])}</b>${esc(e.what[lang])}</span><em aria-hidden="true">›</em></button></li>`)
       .join('')}</ul>
     <p class="colour__note">${th ? 'สีในเว็บนี้ถูกวาดแบบการ์ตูนให้เห็นชัด แต่ละเฉดบอกชนิดของพื้นผิว/เมฆ/น้ำแข็ง ตามข้อมูลภารกิจของ NASA' : 'Colours here are stylised for clarity; each shade stands for a kind of ground, cloud or ice, based on NASA mission data.'}</p>` : ''}
   </div>`;
@@ -244,7 +248,11 @@ export class Popup {
     return window.innerWidth > 760 ? { xPercent: 115, yPercent: 0 } : { xPercent: 0, yPercent: 105 };
   }
 
+  /** called after every drawer render (main resets per-drawer state) */
+  onRender: () => void = () => {};
+
   private renderPanel(info: PickInfo): void {
+    this.onRender();
     const lang = getLang();
     const other: Lang = lang === 'en' ? 'th' : 'en';
     this.panel.setAttribute('aria-label', info.name[lang]);
@@ -253,7 +261,13 @@ export class Popup {
       <span class="dim-tag" aria-hidden="true"><b>DIM-${esc(info.bodyId.slice(0, 3).toUpperCase())}</b><span>${esc(t('card.dim'))}</span><i></i></span>
       <h3 class="panel__title" id="panel-title"><span class="ttl">${esc(info.name[lang])}</span></h3>
       <p class="panel__alt" lang="${other}">${esc(info.name[other])}</p>
-      ${info.rows.length ? `<dl class="panel__rows">${info.rows.map((r) => `<div><dt>${esc(r.label[lang])}</dt><dd>${esc(r.value[lang])}</dd></div>`).join('')}</dl>` : ''}
+      ${info.rows.length ? `<dl class="panel__rows">${info.rows
+        .map((r) =>
+          r.open
+            ? `<div class="is-btn"><dt>${esc(r.label[lang])}</dt><dd><button type="button" data-open="${r.open}">${esc(r.value[lang])}<span class="row-more">${esc(t('popup.tapGas'))} ›</span></button></dd></div>`
+            : `<div><dt>${esc(r.label[lang])}</dt><dd>${esc(r.value[lang])}</dd></div>`,
+        )
+        .join('')}</dl>` : ''}
       ${info.colour ? colourHtml(info, lang) : ''}
       ${info.fact ? `<p class="panel__fact"><span class="panel__fact-k">${esc(t('popup.fact'))}</span>${esc(info.fact[lang])}</p>` : ''}
       ${info.extra ? info.extra(lang) : ''}

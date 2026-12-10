@@ -200,7 +200,7 @@ export function bodyInfo(bodyId: string): PickInfo {
     const val = `${formatNumber(s.value, s.decimals)}${s.suffix ?? ''}`;
     return { label: L(t(s.key, 'en'), t(s.key, 'th')), value: L(`${val} ${s.unitKey ? t(s.unitKey, 'en') : ''}`.trim(), `${val} ${s.unitKey ? t(s.unitKey, 'th') : ''}`.trim()) };
   });
-  rows.push({ label: L('Atmosphere', 'บรรยากาศ'), value: b.facts.atmosphere });
+  rows.push({ label: L('Atmosphere', 'บรรยากาศ'), value: b.facts.atmosphere, open: `gas:${bodyId}` });
   return {
     uid: `body:${bodyId}`,
     bodyId,
@@ -209,20 +209,66 @@ export function bodyInfo(bodyId: string): PickInfo {
     name: b.name,
     rows,
     fact: b.tagline,
-    extra: (lang: Lang) => compositionHtml(bodyId, lang),
+    extra: (lang: Lang) => actsHtml(bodyId) + compositionHtml(bodyId, lang),
   };
+}
+
+/** "Fly closer" + "What's inside?" for any world that has a 3-D body (moons included). */
+function actsHtml(bodyId: string): string {
+  if (bodyId === 'sun') return '';
+  return `<div class="panel__acts">
+    <button type="button" class="btn btn--small" data-fly="${bodyId}">${t('btn.fly')}</button>
+    <button type="button" class="btn btn--small btn--ghost" data-inside="${bodyId}">${t('btn.inside')}</button>
+  </div>`;
+}
+
+/** Half-disc cross-section of the layers (drawn to scale, thin crusts widened so they stay visible). */
+function crossSection(bodyId: string, lang: Lang): string {
+  const comp = compositionFor(bodyId);
+  const n = comp.layers.length;
+  // outer → inner display radii
+  const R = 120;
+  const disp: number[] = new Array(n);
+  let outer = 1;
+  for (let i = n - 1; i >= 0; i--) {
+    disp[i] = outer;
+    const inner = i > 0 ? comp.layers[i - 1].to : 0;
+    outer = Math.min(inner, outer - 0.07);
+  }
+  const arc = (r: number) => `M ${130 - r} 130 A ${r} ${r} 0 0 1 ${130 + r} 130 Z`;
+  const km = BODY_BY_ID[bodyId]?.facts.diameterKm ? (BODY_BY_ID[bodyId].facts.diameterKm as number) / 2 : 0;
+  return `<figure class="xsec">
+    <svg viewBox="0 0 260 142" role="img" aria-label="${lang === 'th' ? 'ภาพผ่าครึ่งแสดงชั้นภายใน' : 'Cross-section of the interior layers'}">
+      ${comp.layers
+        .map((l, i) => ({ l, i }))
+        .reverse()
+        .map(({ l, i }) => `<path class="xsec__layer" data-layer="${i}" d="${arc(disp[i] * R)}" fill="${l.color}"><title>${l.name[lang]}</title></path>`)
+        .join('')}
+      <line x1="4" y1="130" x2="256" y2="130" class="xsec__base"/>
+      ${km ? `<text x="130" y="141" class="xsec__km">${lang === 'th' ? 'รัศมี' : 'radius'} ${nf.format(Math.round(km))} ${lang === 'th' ? 'กม.' : 'km'}</text>` : ''}
+    </svg>
+    <figcaption>${lang === 'th' ? 'แตะชั้นในภาพหรือในรายการเพื่อดูรายละเอียด' : 'Tap a layer in the picture or the list'}</figcaption>
+  </figure>`;
 }
 
 export function compositionHtml(bodyId: string, lang: Lang): string {
   const comp = compositionFor(bodyId);
+  const km = BODY_BY_ID[bodyId]?.facts.diameterKm ? (BODY_BY_ID[bodyId].facts.diameterKm as number) / 2 : 0;
+  const depth = (i: number) => {
+    if (!km) return '';
+    const top = (1 - comp.layers[i].to) * km, bottom = (1 - (i > 0 ? comp.layers[i - 1].to : 0)) * km;
+    const f = (v: number) => nf.format(Math.round(v / (v > 1000 ? 100 : 10)) * (v > 1000 ? 100 : 10));
+    return lang === 'th' ? `ลึก ${f(top)}–${f(bottom)} กม.` : `${f(top)}–${f(bottom)} km down`;
+  };
   return `<div class="layers">
     <p class="layers__title">${lang === 'th' ? 'ข้างในทำจากอะไร' : 'What it’s made of'}</p>
     <p class="layers__summary">${comp.summary[lang]}</p>
+    ${crossSection(bodyId, lang)}
     <ol class="layers__list">${[...comp.layers]
       .reverse()
       .map(
         (l, i, arr) =>
-          `<li data-layer="${arr.length - 1 - i}" style="--c:${l.color}"><span class="layers__swatch"></span><span><b>${l.name[lang]}</b><small>${l.stuff[lang]}</small></span></li>`,
+          `<li data-layer="${arr.length - 1 - i}" style="--c:${l.color}" tabindex="0" role="button"><span class="layers__swatch"></span><span><b>${l.name[lang]}</b><small>${l.stuff[lang]}</small>${depth(arr.length - 1 - i) ? `<i class="layers__depth">${depth(arr.length - 1 - i)}</i>` : ''}</span></li>`,
       )
       .join('')}</ol>
     <p class="layers__src">${lang === 'th' ? 'ที่มา: NASA Science' : 'Source: NASA Science'}</p>

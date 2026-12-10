@@ -230,6 +230,19 @@ export class Picker {
     else if (hit.p) this.tap(hit.p, hit.point, e.clientX, e.clientY);
   };
 
+  /** Pin a label on (lat, lon) of a world and turn that spot to the camera (used by "show me"). */
+  pin(bodyId: string, lat: number, lon: number): void {
+    const p = this.pickables.find((x) => x.id === bodyId);
+    if (!p) return;
+    const local = lonLatToLocal(lon, lat, 1);
+    const info = this.identifyAt(p, lat, lon);
+    if (!info) return;
+    p.body?.faceToward(local, this.camera);
+    this.popup.show(info, { getWorld: () => p.localToWorld(local, 1.0), center: () => p.center(), radius: p.radius });
+    this.hoverUid = '';
+    this.drawOutline(p, info, lat, lon);
+  }
+
   /** Public probe for zoom-to-cursor: the 3-D point under the pointer and the world there. */
   probe(x: number, y: number): { point: THREE.Vector3; body?: Body } | null {
     const h = this.cast(x, y);

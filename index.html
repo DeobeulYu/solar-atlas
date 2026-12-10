@@ -26,9 +26,13 @@
         <button id="mv-toggle" class="mv" type="button" aria-pressed="true">
           <span class="mv__dots" aria-hidden="true"></span><span class="mv__label"></span>
         </button>
-        <button id="music-toggle" class="mv music" type="button" aria-pressed="false">
-          <span class="music__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mv__label"></span>
-        </button>
+        <div class="music-wrap">
+          <button id="music-toggle" class="mv music" type="button" aria-pressed="false">
+            <span class="music__bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="mv__label"></span>
+          </button>
+          <button id="music-pick" class="music-pick" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="music-menu"><span aria-hidden="true">▾</span></button>
+          <div id="music-menu" class="music-menu" role="menu" hidden></div>
+        </div>
         <div class="lang-toggle" role="group">
           <button type="button" data-lang="th" lang="th">TH</button>
           <button type="button" data-lang="en" lang="en">EN</button>
@@ -102,6 +106,7 @@
             <button type="button" data-lang="th" lang="th">TH</button>
             <button type="button" data-lang="en" lang="en">EN</button>
           </div>
+          <button class="footer__quiz" type="button" data-quiz></button>
           <button class="footer__top" type="button" data-target="overview" data-i18n="footer.top"></button>
         </div>
       </div>

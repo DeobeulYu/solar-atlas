@@ -25,7 +25,7 @@ export function initExplore(
   let on = false;
   let pinch0 = 0;
   let zoom0 = 1;
-  const clamp = (z: number) => Math.min(2.2, Math.max(0.03, z));
+  const clamp = (z: number) => Math.min(2.2, Math.max(0.01, z));
   /**
    * Zoom toward the point under the pointer: scale the camera distance by f and move the
    * look-at point so the 3-D point under the cursor stays under the cursor

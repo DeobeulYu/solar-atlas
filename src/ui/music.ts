@@ -9,21 +9,81 @@ import { onLangChange, t } from '../i18n';
  *    swung hats, bell arpeggios into a dotted-8th delay, a long generated reverb and vinyl crackle
  *  - every 16 bars the drums drop out for a 4-bar "multiverse" breakdown with a filter sweep
  */
-const BPM = 76;
-const STEP = 60 / BPM / 4; // one 16th
-const SWING = 0.18; // off-beat 16ths are pushed late by this share of a step
-
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
-// D3=50, F3=53 …
-const CHORDS: { root: number; notes: number[]; bell: number[] }[] = [
-  { root: 38, notes: [50, 53, 57, 60, 64], bell: [74, 77, 81, 76] }, // Dm9
-  { root: 43, notes: [55, 58, 62, 65, 69], bell: [74, 77, 79, 81] }, // Gm9
-  { root: 46, notes: [50, 53, 57, 58, 64], bell: [77, 81, 82, 76] }, // B♭maj7♯11 (D F A B♭ E)
-  { root: 45, notes: [49, 52, 55, 58, 61], bell: [73, 76, 79, 82] }, // A7♭9 (C♯ E G B♭ C♯)
+
+type Chord = { root: number; notes: number[]; bell: number[] };
+/** [bar 0–3, 16th step, midi note, length in 16ths] */
+type Note = [number, number, number, number];
+interface Song {
+  id: string;
+  bpm: number;
+  swing: number;
+  style: 'slow' | 'lullaby' | 'groove';
+  chords: Chord[];
+  lead: Note[];
+}
+
+/** Three original tracks in one mood (space R&B), different tempo, key, groove and tune. */
+export const SONGS: Song[] = [
+  {
+    // Dm9 → Gm9 → B♭maj7♯11 → A7♭9 · swung slow jam, keys + bell call-and-response
+    id: 'orbit',
+    bpm: 76,
+    swing: 0.18,
+    style: 'slow',
+    chords: [
+      { root: 38, notes: [50, 53, 57, 60, 64], bell: [74, 77, 81, 76] },
+      { root: 43, notes: [55, 58, 62, 65, 69], bell: [74, 77, 79, 81] },
+      { root: 46, notes: [50, 53, 57, 58, 64], bell: [77, 81, 82, 76] },
+      { root: 45, notes: [49, 52, 55, 58, 61], bell: [73, 76, 79, 82] },
+    ],
+    lead: [],
+  },
+  {
+    // E♭maj9 → Cm11 → A♭maj9 → B♭13sus · half-time, dreamy, a slow sung-like lead
+    id: 'nebula',
+    bpm: 66,
+    swing: 0.1,
+    style: 'lullaby',
+    chords: [
+      { root: 39, notes: [51, 55, 58, 62, 65], bell: [75, 79, 82, 86] },
+      { root: 36, notes: [51, 55, 58, 60, 65], bell: [72, 75, 79, 82] },
+      { root: 44, notes: [51, 55, 56, 60, 62], bell: [72, 75, 80, 79] },
+      { root: 46, notes: [56, 58, 60, 63, 67], bell: [70, 75, 77, 79] },
+    ],
+    lead: [
+      [0, 0, 70, 6], [0, 6, 72, 2], [0, 8, 75, 8],
+      [1, 0, 74, 4], [1, 4, 72, 4], [1, 8, 70, 8],
+      [2, 0, 67, 6], [2, 6, 68, 2], [2, 8, 72, 6], [2, 14, 70, 2],
+      [3, 0, 70, 12], [3, 12, 67, 4],
+    ],
+  },
+  {
+    // Am9 → Fmaj7♯11 → Dm9 → E7♯9 · bouncy 16th bass, finger snaps, a hooky lead
+    id: 'horizon',
+    bpm: 88,
+    swing: 0.22,
+    style: 'groove',
+    chords: [
+      { root: 45, notes: [57, 60, 64, 67, 71], bell: [81, 84, 88, 86] },
+      { root: 41, notes: [53, 57, 60, 64, 71], bell: [77, 81, 84, 83] },
+      { root: 38, notes: [53, 57, 60, 62, 64], bell: [74, 77, 81, 79] },
+      { root: 40, notes: [56, 62, 64, 67], bell: [76, 80, 83, 86] },
+    ],
+    lead: [
+      [0, 0, 76, 2], [0, 2, 79, 2], [0, 4, 81, 4], [0, 10, 79, 2], [0, 12, 76, 4],
+      [1, 0, 74, 3], [1, 3, 76, 3], [1, 6, 72, 6],
+      [2, 0, 76, 2], [2, 2, 79, 2], [2, 4, 84, 4], [2, 8, 83, 2], [2, 10, 81, 6],
+      [3, 0, 80, 4], [3, 4, 76, 4], [3, 8, 71, 8],
+    ],
+  },
 ];
 
 class SpaceJam {
   private ctx: AudioContext | null = null;
+  song: Song = SONGS[0];
+  private STEP = 60 / SONGS[0].bpm / 4;
+  private dl!: DelayNode;
   private master!: GainNode;
   private bus!: BiquadFilterNode;
   private verb!: ConvolverNode;
@@ -71,8 +131,8 @@ class SpaceJam {
 
     // dotted-8th ping delay
     this.delayIn = ctx.createGain();
-    const dl = ctx.createDelay(2);
-    dl.delayTime.value = STEP * 3;
+    const dl = (this.dl = ctx.createDelay(2));
+    dl.delayTime.value = this.STEP * 3;
     const fb = ctx.createGain();
     fb.gain.value = 0.42;
     const dTone = ctx.createBiquadFilter();
@@ -271,55 +331,140 @@ class SpaceJam {
   }
 
   /* ---------------------------------------------------------------- sequencer */
+  /** Soft sung-like lead: triangle + sine with delayed vibrato, into delay and reverb. */
+  private lead(note: number, at: number, len: number, vel = 1): void {
+    const ctx = this.ctx!;
+    const f = midi(note);
+    const o = ctx.createOscillator();
+    const o2 = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = f;
+    o2.frequency.value = f * 2;
+    const vib = ctx.createOscillator();
+    const vibG = ctx.createGain();
+    vib.frequency.value = 5.2;
+    vibG.gain.setValueAtTime(0, at);
+    vibG.gain.linearRampToValueAtTime(f * 0.012, at + Math.min(0.5, len * 0.6));
+    vib.connect(vibG);
+    vibG.connect(o.frequency);
+    vibG.connect(o2.frequency);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600;
+    const g = ctx.createGain();
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.18;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.07 * vel, at + 0.06);
+    g.gain.setTargetAtTime(0.05 * vel, at + 0.1, 0.2);
+    g.gain.setTargetAtTime(0.0001, at + len, 0.12);
+    o.connect(lp);
+    o2.connect(g2).connect(lp);
+    lp.connect(g);
+    g.connect(this.bus);
+    g.connect(this.delayIn);
+    g.connect(this.verbIn);
+    for (const x of [o, o2, vib]) {
+      x.start(at);
+      x.stop(at + len + 0.8);
+    }
+  }
+
   private schedule(step: number, at: number): void {
+    const song = this.song;
+    const S = this.STEP;
     const bar = Math.floor(step / 16);
     const s = step % 16;
     const section = bar % 16;
     const breakdown = section >= 12; // bars 13–16: drums out, filter sweep
-    const chord = CHORDS[bar % 4];
+    const chord = song.chords[bar % 4];
+    const stab = (vel: number, len: number) => chord.notes.forEach((n, i) => this.keys(n, at + i * 0.012, vel, len));
 
     if (s === 0) {
-      this.pad(chord.notes, at, STEP * 16, breakdown ? 1 : 0.3);
+      this.pad(chord.notes, at, S * 16, breakdown ? 1 : song.style === 'lullaby' ? 0.6 : 0.3);
       if (section === 12) this.bus.frequency.setTargetAtTime(900, at, 0.6);
-      if (section === 15) this.bus.frequency.setTargetAtTime(16000, at + STEP * 12, 0.25);
+      if (section === 15) this.bus.frequency.setTargetAtTime(16000, at + S * 12, 0.25);
     }
-    // electric-piano chord stabs: on 1, the "and" of 2, a ghost on 4-e
-    const stab = (vel: number, len: number) => chord.notes.forEach((n, i) => this.keys(n, at + i * 0.012, vel, len));
-    if (s === 0) stab(1, STEP * 7);
-    if (s === 6) stab(0.65, STEP * 4);
-    if (s === 13 && bar % 2 === 1) stab(0.45, STEP * 3);
+    // the tune: bars 5–12 of every 16 (8 bars = the 4-bar phrase twice)
+    if (song.lead.length && section >= 4 && section < 12)
+      for (const [b, st, n, len] of song.lead) if (b === bar % 4 && st === s) this.lead(n, at, S * len, section >= 8 ? 1 : 0.8);
 
+    if (song.style === 'slow') {
+      if (s === 0) stab(1, S * 7);
+      if (s === 6) stab(0.65, S * 4);
+      if (s === 13 && bar % 2 === 1) stab(0.45, S * 3);
+      if (!breakdown) {
+        const r = chord.root;
+        if (s === 0) this.bass(r, at, S * 5);
+        if (s === 7) this.bass(r, at, S * 2, 0.7);
+        if (s === 10) this.bass(r + (bar % 2 ? 7 : 12), at, S * 3, 0.75);
+        if (s === 14 && bar % 4 === 3) this.bass(r - 2, at, S * 2, 0.6);
+        if (s === 0 || s === 10 || (s === 7 && bar % 2 === 1)) this.kick(at, s === 0 ? 1 : 0.75);
+        if (s === 4 || s === 12) this.snare(at);
+        if (s % 2 === 0) this.hat(at, s % 4 === 0 ? 0.8 : 0.5, s === 14 && bar % 4 === 1);
+        if (s === 15 && Math.random() < 0.35) {
+          this.hat(at, 0.35);
+          this.hat(at + S / 2, 0.3);
+        }
+      } else if (s === 0) this.bass(chord.root, at, S * 14, 0.55);
+      if ((bar % 4 >= 2 || breakdown) && s % 2 === 0 && s < 12) this.bell(chord.bell[(s / 2) % chord.bell.length] + (breakdown && s >= 8 ? 12 : 0), at, 0.5 + Math.random() * 0.4);
+      return;
+    }
+
+    if (song.style === 'lullaby') {
+      if (s === 0) stab(0.8, S * 14);
+      if (s === 10 && bar % 2 === 0) stab(0.4, S * 5);
+      if (!breakdown) {
+        if (s === 0) this.bass(chord.root, at, S * 10, 0.9);
+        if (s === 12) this.bass(chord.root + 7, at, S * 4, 0.6);
+        // half-time: kick on 1 and the "a" of 3, one snare on beat 3
+        if (s === 0 || (s === 11 && bar % 2 === 1)) this.kick(at, s === 0 ? 0.9 : 0.6);
+        if (s === 8) this.snare(at);
+        if (s % 2 === 0) this.hat(at, s % 4 === 0 ? 0.45 : 0.3);
+      } else if (s === 0) this.bass(chord.root, at, S * 15, 0.5);
+      // music-box triplet-ish bells: every 3rd 16th in the 2nd half of each phrase
+      if ((bar % 4 >= 2 || breakdown) && s % 3 === 0 && s < 15) this.bell(chord.bell[(s / 3) % chord.bell.length], at, 0.35 + Math.random() * 0.3);
+      return;
+    }
+
+    // groove
+    if (s === 2 || s === 6 || (s === 11 && bar % 2 === 1)) stab(s === 2 ? 0.8 : 0.55, S * 2);
     if (!breakdown) {
-      // sub bass
       const r = chord.root;
-      if (s === 0) this.bass(r, at, STEP * 5);
-      if (s === 7) this.bass(r, at, STEP * 2, 0.7);
-      if (s === 10) this.bass(r + (bar % 2 ? 7 : 12), at, STEP * 3, 0.75);
-      if (s === 14 && bar % 4 === 3) this.bass(r - 2, at, STEP * 2, 0.6);
-      // drums
-      if (s === 0 || s === 10 || (s === 7 && bar % 2 === 1)) this.kick(at, s === 0 ? 1 : 0.75);
-      if (s === 4 || s === 12) this.snare(at);
-      if (s % 2 === 0) this.hat(at, s % 4 === 0 ? 0.8 : 0.5, s === 14 && bar % 4 === 1);
-      if (s === 15 && Math.random() < 0.35) {
-        this.hat(at, 0.35);
-        this.hat(at + STEP / 2, 0.3);
+      const line: [number, number, number][] = [
+        [0, 0, 2], [3, 12, 1], [6, 7, 2], [8, 0, 2], [10, 12, 1], [13, 10, 1], [14, 7, 2],
+      ];
+      for (const [st, iv, len] of line) if (st === s) this.bass(r + iv, at, S * len, st === 0 ? 1 : 0.7);
+      if (s === 0 || s === 6 || (s === 8 && bar % 2 === 0) || s === 14) this.kick(at, s === 0 ? 1 : 0.7);
+      if (s === 4 || s === 12) {
+        this.snare(at);
+        this.noiseHit(at + 0.005, 'bandpass', 2600, 3, 0.16, 0.06, 0.6); // finger snap
       }
-    } else if (s === 0) {
-      this.bass(chord.root, at, STEP * 14, 0.55);
+      this.hat(at, s % 4 === 2 ? 0.75 : s % 2 === 0 ? 0.45 : 0.25, s === 6 && bar % 2 === 0);
+    } else if (s === 0) this.bass(chord.root, at, S * 14, 0.55);
+    if (breakdown && s % 2 === 0) this.bell(chord.bell[(s / 2) % chord.bell.length] + (s >= 8 ? 12 : 0), at, 0.45 + Math.random() * 0.3);
+  }
+
+  /** Change track; if playing, the new one starts on the next 16th. */
+  setSong(i: number): void {
+    const song = SONGS[(i + SONGS.length) % SONGS.length];
+    if (song === this.song) return;
+    this.song = song;
+    this.STEP = 60 / song.bpm / 4;
+    if (this.ctx) {
+      this.dl.delayTime.setTargetAtTime(this.STEP * 3, this.ctx.currentTime, 0.1);
+      this.bus.frequency.setTargetAtTime(16000, this.ctx.currentTime, 0.1);
+      this.step = 0;
     }
-    // bell arpeggio, call-and-response: bars 3–4 of each 4, all through the breakdown
-    if ((bar % 4 >= 2 || breakdown) && s % 2 === 0 && s < 12) {
-      const n = chord.bell[(s / 2) % chord.bell.length] + (breakdown && s >= 8 ? 12 : 0);
-      this.bell(n, at, 0.5 + Math.random() * 0.4);
-    }
+    this.listeners.forEach((f) => f(this.on));
   }
 
   private tick = () => {
     const ctx = this.ctx!;
     while (this.next < ctx.currentTime + 0.15) {
-      const swing = this.step % 2 === 1 ? STEP * SWING : 0;
+      const swing = this.step % 2 === 1 ? this.STEP * this.song.swing : 0;
       this.schedule(this.step, this.next + swing);
-      this.next += STEP;
+      this.next += this.STEP;
       this.step++;
     }
   };
@@ -399,6 +544,7 @@ class SpaceJam {
 
 export const music = new SpaceJam();
 const KEY = 'atlas-music';
+const SONG_KEY = 'atlas-song';
 
 /** Header button. Off by default; the choice is remembered (it starts on the next gesture). */
 export function initMusicToggle(): void {
@@ -410,7 +556,57 @@ export function initMusicToggle(): void {
     btn.title = t('music.title');
     btn.setAttribute('aria-label', `${t(music.on ? 'music.on' : 'music.off')} — ${t('music.title')}`);
   };
-  music.onChange(sync);
+  // track picker: a small ▾ button next to the toggle opens a menu of the three songs
+  const saved = Number(localStorage.getItem(SONG_KEY) ?? 0);
+  if (saved > 0 && saved < SONGS.length) music.setSong(saved);
+  const pickBtn = document.getElementById('music-pick') as HTMLButtonElement | null;
+  const menu = document.getElementById('music-menu') as HTMLDivElement | null;
+  const renderMenu = () => {
+    if (!menu) return;
+    const cur = SONGS.indexOf(music.song);
+    menu.innerHTML = `<p class="music-menu__t">${t('music.pick')}</p>${SONGS.map(
+      (_, i) => `<button type="button" role="menuitemradio" aria-checked="${i === cur}" data-song="${i}"><span class="music-menu__n">${i + 1}</span><span><b>${t(`music.t${i}`)}</b><small>${t(`music.d${i}`)}</small></span>${i === cur && music.on ? '<i class="music-menu__eq" aria-hidden="true"><i></i><i></i><i></i></i>' : ''}</button>`,
+    ).join('')}`;
+  };
+  const setMenu = (open: boolean) => {
+    if (!menu || !pickBtn) return;
+    menu.hidden = !open;
+    pickBtn.setAttribute('aria-expanded', String(open));
+    if (open) {
+      renderMenu();
+      (menu.querySelector('[aria-checked="true"]') as HTMLElement | null)?.focus();
+    }
+  };
+  pickBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMenu(menu!.hidden === true);
+  });
+  menu?.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-song]');
+    if (!b) return;
+    const i = Number(b.dataset.song);
+    music.setSong(i);
+    localStorage.setItem(SONG_KEY, String(i));
+    if (!music.on) {
+      music.start();
+      localStorage.setItem(KEY, '1');
+    }
+    renderMenu();
+    setTimeout(() => setMenu(false), 350);
+  });
+  document.addEventListener('click', (e) => {
+    if (menu && !menu.hidden && !(e.target as HTMLElement).closest('#music-menu, #music-pick')) setMenu(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menu && !menu.hidden) {
+      setMenu(false);
+      pickBtn?.focus();
+    }
+  });
+  music.onChange(() => {
+    sync();
+    if (menu && !menu.hidden) renderMenu();
+  });
   btn.addEventListener('click', () => {
     if (music.on) {
       music.stop();
@@ -432,6 +628,11 @@ export function initMusicToggle(): void {
     window.addEventListener('keydown', kick);
   }
   document.addEventListener('visibilitychange', () => music.suspend(document.hidden));
-  onLangChange(sync);
+  onLangChange(() => {
+    sync();
+    if (pickBtn) pickBtn.setAttribute('aria-label', t('music.pick'));
+    if (menu && !menu.hidden) renderMenu();
+  });
+  if (pickBtn) pickBtn.setAttribute('aria-label', t('music.pick'));
   sync();
 }
