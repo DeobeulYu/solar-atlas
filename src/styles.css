@@ -2678,7 +2678,7 @@ main {
 /* glitching English headline */
 .is-glitching .gw { display: inline-block; white-space: nowrap; }
 .is-glitching .gch { display: inline-block; text-align: center; transition: transform 70ms steps(2); }
-.is-glitching .gch.is-hot { color: var(--magenta); text-shadow: -2px 0 var(--cyan), 2px 0 var(--yellow); }
+.is-glitching .gch.is-hot { color: var(--accent, var(--magenta)); text-shadow: -2px 0 var(--ink), 2px 0 var(--ink); }
 .chapter__title, .chapter__alt, .panel__title, .panel__alt, .badge__name { cursor: crosshair; }
 
 /* ===================== Pass 5: modal · colour preview · gases · cross-section · music menu · quiz ===================== */
@@ -3075,3 +3075,9 @@ main {
 .punk .hero__title .char.rn--4 { background: radial-gradient(circle, rgba(0, 0, 0, 0.28) 30%, transparent 33%) 0 0 / 5px 5px, var(--punk-news); }
 .punk .hero__title .char.rn--5 { color: #fff; background: var(--punk-blue); }
 .punk .hero__title { cursor: crosshair; }
+
+/* Pass 6c — punk glitch letters lean on the world's own colour */
+.punk .is-glitching .gch.rn--acc { background: var(--accent); color: var(--ink); }
+.punk .is-glitching .gch.rn--acc-ink { background: var(--ink); color: var(--accent); }
+.punk .is-glitching .gch.rn--0 { background: var(--punk-paper); }
+.punk .is-glitching .gch.rn--4 { background: radial-gradient(circle, rgba(0, 0, 0, 0.28) 30%, transparent 33%) 0 0 / 5px 5px, var(--punk-news); }

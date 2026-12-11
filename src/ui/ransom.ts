@@ -106,7 +106,7 @@ function heroOn(): void {
     if (heroHot) return;
     const c = chars[Math.floor(Math.random() * chars.length)];
     cutChar(c, Math.random, false);
-  }, 650);
+  }, 950);
 }
 
 function heroOff(): void {
@@ -129,7 +129,7 @@ function initHero(): void {
   h.addEventListener('pointerenter', () => {
     if (multiverse.mode !== 'punk' || reduced() || heroHot) return;
     const chars = [...h.querySelectorAll<HTMLElement>('.char')];
-    heroHot = window.setInterval(() => chars.forEach((c) => cutChar(c, Math.random, true)), 110);
+    heroHot = window.setInterval(() => chars.forEach((c) => (Math.random() < 0.5 ? cutChar(c, Math.random, true) : undefined)), 200);
   });
   h.addEventListener('pointerleave', () => {
     if (!heroHot) return;

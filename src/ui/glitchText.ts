@@ -50,16 +50,21 @@ function tick(r: Run): void {
   r.spans.forEach((s, i) => {
     if (r.chars[i] === ' ') return;
     if (punk) {
-      // punk universe: every beat each letter is re-cut from another paper scrap
-      const font = Math.random() < 0.7 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null;
-      s.className = `gch rn rn--${Math.floor(Math.random() * 6)} rn-cut${Math.floor(Math.random() * 3)}`;
+      // punk universe: a few letters per beat are re-cut from another scrap, mostly in the
+      // world's own colour (accent), never the whole word at once
+      if (r.n > 1 && Math.random() > 0.38) return;
+      const roll = Math.random();
+      const look = roll < 0.42 ? 'acc' : roll < 0.62 ? 'acc-ink' : roll < 0.78 ? '0' : roll < 0.9 ? '4' : '1';
+      const font = Math.random() < 0.6 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null;
+      s.className = `gch rn rn--${look} rn-cut${Math.floor(Math.random() * 3)}`;
       s.style.fontFamily = font ? font.f : '';
       s.style.fontWeight = font?.w ? String(font.w) : '';
       s.style.fontStyle = font?.s ?? '';
-      const tilt = ((Math.random() - 0.5) * 16).toFixed(1);
-      s.style.transform = `rotate(${tilt}deg) scaleY(${Math.random() < 0.25 ? -1 : 1})`;
+      const tilt = ((Math.random() - 0.5) * 12).toFixed(1);
+      s.style.transform = `rotate(${tilt}deg) scaleY(${Math.random() < 0.2 ? -1 : 1})`;
       return;
     }
+    if (!together && r.n > 1 && Math.random() > 0.45) return;
     const roll = Math.random();
     const font = together ?? (roll < 0.6 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null);
     const flip = Math.random() < 0.3;
@@ -67,7 +72,8 @@ function tick(r: Run): void {
     s.style.fontWeight = font?.w ? String(font.w) : '';
     s.style.fontStyle = font?.s ?? '';
     s.style.transform = flip ? 'scaleY(-1)' : '';
-    s.classList.toggle('is-hot', flip || !!font);
+    // only the flipped letters take the world's colour, so the word never turns one flat colour
+    s.classList.toggle('is-hot', flip);
   });
 }
 
@@ -105,7 +111,8 @@ function start(el: HTMLElement): void {
   for (const sp of spans) if (sp.isConnected) sp.style.width = `${sp.getBoundingClientRect().width}px`;
   const r: Run = { el, orig, spans, chars, timer: 0, n: 0 };
   tick(r);
-  r.timer = window.setInterval(() => tick(r), 90);
+  // a calmer beat: ~6.5 changes a second (5 in the punk universe)
+  r.timer = window.setInterval(() => tick(r), document.documentElement.classList.contains('punk') ? 200 : 150);
   runs.set(el, r);
 }
 

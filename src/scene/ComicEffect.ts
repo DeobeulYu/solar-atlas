@@ -43,51 +43,29 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float P = uPunk;
   vec2 st = uv;
 
-  // ---- punk collage: the screen is cut into paper scraps (Voronoi cells) ----
+  // ---- punk: framed body = one torn paper cut-out, everything else = poster collage ----
   float aspect = resolution.x / resolution.y;
-  vec2 cp = uv * vec2(aspect, 1.0) * 2.6;
-  float boil = floor(uStep / 3.0);            // scraps re-cut ~4 times a second
-  vec2 cid = vec2(0.0), cnb = vec2(0.0);
-  vec2 ca = vec2(0.0), cb = vec2(0.0);
-  float d1 = 9.0, d2 = 9.0;
-  // the framed body stays one clean cut-out: no scraps, no seams across it
+  float boil = floor(uStep / 3.0);            // the collage "boils" ~4 times a second
   vec2 dq = (uv - uFocus.xy) * vec2(aspect, 1.0);
   float hasF = step(0.0001, uFocus.z);
   float fd = length(dq) / max(uFocus.z, 1e-4);
+  vec2 rq = dq / max(uFocus.z, 1e-4);
+  // a real tear is lopsided: the outline wanders and the white edge is wide on one side,
+  // almost gone on another (periodic noise around the angle, so there is no seam)
+  float tAng = atan(rq.y, rq.x);
+  vec2 ac = vec2(cos(tAng), sin(tAng));
+  float tearLow = vnoise(ac * 1.6 + 11.0);                 // big lopsided lobes
+  float tearMid = vnoise(ac * 5.0 + 3.0);
+  float tearHi = vnoise(ac * 34.0 + boil * 0.15);          // fibres
+  float outline = 1.0 + (tearMid - 0.5) * 0.05 + (tearHi - 0.5) * 0.012;  // the paper edge
+  float rimW = 0.004 + pow(tearLow, 2.6) * 0.16 + tearHi * 0.018 * tearLow;
+  float fdT = fd / outline;
   // protect the disc + its paper rim, and anything lit (rings) inside the ring radius
   float inRings = 1.0 - smoothstep(0.98, 1.04, length(dq) / max(uFocusR, 1e-4));
-  float prot = hasF * max(1.0 - smoothstep(1.08, 1.14, fd), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
+  float prot = hasF * max(1.0 - smoothstep(1.0 + rimW + 0.06, 1.0 + rimW + 0.1, fdT), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
   float inCore = hasF * (1.0 - smoothstep(0.985, 1.0, fd));
-  // hover: the cut-out is re-cut into torn bands that slide like universes stacked on each other
-  float hph = floor(time * 7.0);
-  vec2 rq = dq / max(uFocus.z, 1e-4);
-  float bandC = (rq.y * 0.8 + rq.x * 0.5 + (vnoise(rq * 5.0 + hph) - 0.5) * 0.16) * 1.7 + hash(vec2(hph, 1.0));
-  float band = floor(bandC);
-  float bandEdge = min(fract(bandC), 1.0 - fract(bandC));
-  if (P > 0.001) {
-    vec2 ip = floor(cp);
-    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-      vec2 id = ip + vec2(float(i), float(j));
-      vec2 o = vec2(hash(id), hash(id + 17.3)) * 0.8 + 0.1
-             + (vec2(hash(id + boil), hash(id + boil + 5.1)) - 0.5) * 0.05;
-      vec2 q = id + o;
-      float d = dot(cp - q, cp - q);
-      if (d < d1) { d2 = d1; cb = ca; cnb = cid; d1 = d; ca = q; cid = id; }
-      else if (d < d2) { d2 = d; cb = q; cnb = id; }
-    }
-    // every scrap is pasted a little off and a little turned
-    float hc = hash(cid + 3.7);
-    float an = (hc - 0.5) * 0.09 * P;
-    vec2 cuv = ca / 2.6 / vec2(aspect, 1.0);
-    vec2 rel = (uv - cuv) * vec2(aspect, 1.0);
-    rel = mat2(cos(an), -sin(an), sin(an), cos(an)) * rel;
-    st = cuv + rel / vec2(aspect, 1.0);
-    st += (vec2(hash(cid + 1.0), hash(cid + 2.0)) - 0.5) * 0.022 * P
-        + (vec2(hash(cid + boil * 1.3), hash(cid + boil * 2.1)) - 0.5) * 0.003 * P;
-    st = mix(st, uv, prot);
-    // hovering: each torn band of the cut-out is pasted a little off
-    st += (vec2(hash(vec2(band, hph)), hash(vec2(band + 7.0, hph))) - 0.5) * 0.012 * uHover * inCore * P;
-  }
+  // hover: the whole cut-out swaps paper stock / medium every ~0.3 s
+  float hph = floor(time * 3.4);
 
   // slice displacement (glitch)
   float rows = 18.0 + 30.0 * hash(vec2(uStep, 3.0));
@@ -162,105 +140,135 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float streak = pickCol * smoothstep(0.0, 0.25, seg) * (1.0 - smoothstep(0.35, 0.75, seg));
   col += uAccent * streak * sv * 0.75 * S;
 
-  // ---- punk collage treatments, one per scrap ----
+  // ---- punk ----
   if (P > 0.001) {
-    float h = hash(cid + 9.1);
-    float Lc = luma(col);
-    vec3 paperC = vec3(0.95, 0.92, 0.84);
-    vec3 pk = col;
-    float grain = hash(fc + boil * 7.0);
-    if (h < 0.22) {
-      // photocopy: hard threshold, toner speckle, a dark copier streak
-      float th = 0.3 + (grain - 0.5) * 0.22;
-      float v = step(th, Lc);
-      float streak = step(0.93, hash(vec2(floor(fc.x / 3.0), cid.x + boil)));
-      pk = mix(vec3(0.06), paperC, v) * (1.0 - streak * 0.35);
-    } else if (h < 0.44) {
-      // riso duotone in loud inks
-      float k = hash(cid + 4.4);
-      // (linear light — these land as deep navy / near-black / plum on screen)
-      vec3 dark = k < 0.33 ? vec3(0.008, 0.014, 0.12) : k < 0.66 ? vec3(0.006, 0.004, 0.01) : vec3(0.05, 0.006, 0.08);
-      vec3 lite = k < 0.33 ? vec3(1.0, 0.24, 0.55) : k < 0.66 ? vec3(0.78, 1.0, 0.12) : vec3(1.0, 0.86, 0.1);
-      pk = mix(dark, lite, smoothstep(0.08, 0.65, Lc + (grain - 0.5) * 0.08));
-    } else if (h < 0.62) {
-      // newsprint: coarse grey dot screen on yellowed paper
-      vec2 gq = mat2(0.866, -0.5, 0.5, 0.866) * fc / 8.0;
-      float rr = sqrt(clamp(1.0 - Lc * 1.15, 0.0, 1.0)) * 0.62;
-      float dm = 1.0 - smoothstep(rr - 0.08, rr + 0.08, length(fract(gq) - 0.5));
-      pk = mix(vec3(0.9, 0.86, 0.74), vec3(0.1, 0.09, 0.1), dm) * mix(0.22, 1.0, smoothstep(0.02, 0.2, Lc));
-    } else if (h < 0.72) {
-      // magazine cut-out: neon stripes printed under the picture
-      float stripe = step(0.5, fract((fc.x + fc.y) / 14.0));
-      vec3 neon = hash(cid + 6.0) < 0.5 ? vec3(0.1, 0.85, 1.0) : vec3(1.0, 0.2, 0.5);
-      pk = mix(col, neon * (0.3 + 0.7 * stripe), (1.0 - smoothstep(0.04, 0.25, Lc)) * 0.18);
-    } else {
-      // plain scrap: the comic print, punched up
-      pk = mix(vec3(Lc), col, 1.5);
-    }
     float baseL = luma(base.rgb);
-    col = mix(col, pk, P * (1.0 - prot));
+    float Lc = luma(col);
+    vec3 paperT = vec3(0.86, 0.79, 0.62);
+    vec3 fib = vec3(0.92 + 0.16 * vnoise(fc * 0.35));
 
-    // torn paper seams between scraps: ragged white fibre edge + a cast shadow
-    vec2 nab = normalize(cb - ca);
-    float bd = dot(cp - 0.5 * (ca + cb), -nab);          // distance to the cut, in cell units
-    float rag = vnoise(cp * 38.0 + boil * 0.7) * 0.016 + vnoise(cp * 9.0) * 0.009;
-    float w = 0.005 + rag;
-    float seam = 1.0 - smoothstep(w, w + 0.004, bd);
-    vec3 fibre = mix(paperC, vec3(1.0), vnoise(fc * 0.6));
-    float under = step(hash(cid + 9.9), hash(cnb + 9.9));   // the lower scrap gets the shadow
-    float shade = under * (1.0 - smoothstep(w, w + 0.05, bd)) * 0.55;
-    col *= 1.0 - shade * P * (1.0 - prot);
-    col = mix(col, fibre, seam * P * (1.0 - prot));
+    // poster collage background: jagged starburst shards fanning out behind the subject
+    vec2 bc = hasF > 0.5 ? uFocus.xy : vec2(0.5);
+    vec2 bp = (uv - bc) * vec2(aspect, 1.0);
+    float br0 = length(bp);
+    float ba = atan(bp.y, bp.x);
+    vec3 bg = vec3(0.008, 0.007, 0.01);
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float K = 5.0 + fk * 3.0;
+      float rotk = hash(vec2(fk, 3.0)) * 6.2832 + (hash(vec2(boil, fk)) - 0.5) * 0.015;
+      float x = fract((ba + rotk) / 6.2832) * K;
+      float id = floor(x);
+      float fr = fract(x);
+      float len = (0.45 + 0.9 * hash(vec2(id, fk + 1.0))) * (1.25 - fk * 0.22) + (hash(vec2(id + boil, fk)) - 0.5) * 0.015;
+      float skew = (hash(vec2(id, fk + 7.0)) - 0.5) * 0.5;
+      float jag = (vnoise(vec2(br0 * 18.0, id * 3.1 + fk * 9.0)) - 0.5) * 0.14;
+      float w = 1.0 - abs(fr - 0.5 - skew * (1.0 - br0 / max(len, 0.01)) + jag) * 2.0;
+      float m = w - br0 / len;                       // > 0 inside the spike
+      float on = step(0.28, hash(vec2(id + 5.0, fk)));
+      if (on > 0.5 && m > -0.035) {
+        float h = hash(vec2(id, fk + 13.0));
+        vec3 c;
+        if (h < 0.17) c = vec3(1.0, 0.08, 0.42);                     // hot pink
+        else if (h < 0.4) c = vec3(0.11, 0.75, 0.47);               // mint
+        else if (h < 0.52) c = vec3(0.88, 0.85, 0.02);              // acid yellow
+        else if (h < 0.74) {                                        // newspaper with text
+          float row = floor(fc.y / 7.0);
+          float word = floor((fc.x + hash(vec2(row, id)) * 60.0) / (14.0 + 18.0 * hash(vec2(row, id + 1.0))));
+          float txt = step(2.0, mod(fc.y, 7.0)) * step(mod(fc.y, 7.0), 5.0)
+                    * step(0.25, hash(vec2(word, row))) * step(0.3, fract(fc.x / 4.3)) * step(0.35, hash(floor(fc / 3.0)));
+          c = mix(vec3(0.78, 0.74, 0.62), vec3(0.06), txt * 0.85);
+        } else if (h < 0.88) {                                      // black with white halftone
+          float dm = 1.0 - smoothstep(0.18, 0.26, length(fract(mat2(0.7071, -0.7071, 0.7071, 0.7071) * fc / 7.0) - 0.5));
+          c = mix(vec3(0.01), vec3(0.85), dm * 0.8);
+        } else {                                                    // pink halftone
+          float dm = 1.0 - smoothstep(0.25, 0.33, length(fract(fc / 6.0) - 0.5));
+          c = mix(vec3(0.35, 0.02, 0.18), vec3(1.0, 0.25, 0.6), dm);
+        }
+        c *= 0.62;                                                  // keep it behind the subject
+        // ink outline, then a ragged white torn edge on the inside
+        float edgeIn = 1.0 - smoothstep(0.0, 0.03 + vnoise(vec2(br0 * 40.0, id + fk)) * 0.03, m);
+        vec3 layer = mix(c, fib * vec3(0.85, 0.82, 0.74), edgeIn * step(0.0, m) * 0.9);
+        layer = mix(layer, vec3(0.005), step(m, 0.0));
+        bg = layer;
+      }
+    }
+    // stars and scratchy marks dropped on top
+    vec2 sg = fc / 90.0;
+    vec2 sid = floor(sg);
+    vec2 sp = fract(sg) - 0.5 - (vec2(hash(sid + 2.0), hash(sid + 4.0)) - 0.5) * 0.5;
+    float sa = atan(sp.y, sp.x) + hash(sid) * 6.28;
+    float sr = length(sp);
+    float star = step(0.82, hash(sid + 9.0)) * (1.0 - smoothstep(0.0, 0.015, sr - (0.06 + 0.07 * pow(abs(cos(sa * 2.5)), 6.0))));
+    bg = mix(bg, hash(sid + 1.0) < 0.5 ? vec3(0.8, 0.85, 0.85) : vec3(1.0, 0.1, 0.45), star * 0.8);
+    // lit things (moons, orbits, the Sun's corona) stay visible on top of the poster
+    float keep = smoothstep(0.08, 0.3, Lc);
+    col = mix(col, mix(bg, col, keep), P * (1.0 - prot));
 
     // ---- the framed body: one paper stock, printed in a single hue (the chapter accent) ----
     if (hasF > 0.5) {
-      float Lo = luma(col);
-      vec3 paperT = vec3(0.86, 0.79, 0.62);
+      float Lo = Lc;
       vec3 inkA = uAccent * 0.04 + vec3(0.004, 0.003, 0.006);
       vec3 liteA = mix(uAccent, paperT, 0.42);
       float tone = smoothstep(0.012, 0.7, Lo);
       vec2 gq2 = mat2(0.7071, -0.7071, 0.7071, 0.7071) * fc / 6.0;
       float midT = tone * (1.0 - tone) * 4.0;
       float hd = 1.0 - smoothstep(0.22, 0.34, length(fract(gq2) - 0.5));
-      vec3 fib = vec3(0.92 + 0.16 * vnoise(fc * 0.35));
       vec3 mono = mix(inkA, liteA, tone) * (1.0 - hd * midT * 0.32) * fib;
       vec3 hov = mono;
       if (uHover > 0.001) {
-        float bh = hash(vec2(band, hph));
-        float k2 = hash(vec2(band + 3.0, hph));
+        // the whole cut-out is re-made in another medium
+        float kind = floor(hash(vec2(hph, 4.0)) * 6.0);
         float gr = hash(fc + hph);
-        if (bh < 0.2) {
-          hov = mix(vec3(0.05), paperT, step(0.3 + (gr - 0.5) * 0.25, Lo));
-        } else if (bh < 0.4) {
-          vec3 d2 = k2 < 0.5 ? vec3(0.02, 0.03, 0.2) : vec3(0.06, 0.005, 0.09);
-          vec3 l2 = k2 < 0.5 ? vec3(1.0, 0.12, 0.3) : vec3(0.7, 1.0, 0.05);
-          hov = mix(d2, l2, tone);
-        } else if (bh < 0.6) {
-          vec2 gq3 = mat2(0.866, -0.5, 0.5, 0.866) * fc / 7.0;
-          float rr = sqrt(clamp(1.0 - Lo * 1.2, 0.0, 1.0)) * 0.6;
-          hov = mix(vec3(0.82, 0.76, 0.6), vec3(0.06), 1.0 - smoothstep(rr - 0.08, rr + 0.08, length(fract(gq3) - 0.5)));
-        } else if (bh < 0.8) {
-          float stp = step(0.5, fract((fc.x - fc.y) / 10.0));
-          hov = mix(inkA, mix(liteA, uAccent, stp), tone);
+        if (kind < 1.0) {
+          // coloured pencil: hatching that gets denser in the shadows, on white paper
+          float hatch1 = step(0.5, fract((fc.x + fc.y * 0.35) / 4.0 + vnoise(fc * 0.08) * 0.6));
+          float hatch2 = step(0.55, fract((fc.x * 0.4 - fc.y) / 5.0 + vnoise(fc * 0.07 + 5.0) * 0.6));
+          float dark = 1.0 - tone;
+          float stroke = max(hatch1 * step(0.25, dark), hatch2 * step(0.6, dark)) * (0.6 + 0.4 * gr);
+          hov = mix(vec3(0.93, 0.9, 0.84), mix(uAccent, inkA * 3.0, dark), stroke);
+        } else if (kind < 2.0) {
+          // watercolour: soft blooms of pigment with darker dried edges, cold-press grain
+          float bloom = vnoise(rq * 3.0 + hph) * 0.6 + vnoise(rq * 9.0 - hph) * 0.4;
+          float t2 = clamp(tone + (bloom - 0.5) * 0.35, 0.0, 1.0);
+          float pool = smoothstep(0.45, 0.5, bloom) - smoothstep(0.5, 0.58, bloom);
+          vec3 wash = mix(uAccent * 0.55, vec3(0.95, 0.93, 0.88), t2 * 0.85);
+          hov = wash * (1.0 - pool * 0.25) * (0.94 + 0.1 * vnoise(fc * 0.5));
+        } else if (kind < 3.0) {
+          // cardboard: kraft brown with corrugation ribs, printed in one dark ink
+          float rib = 0.9 + 0.1 * sin(fc.y * 0.9 + vnoise(fc * 0.05) * 3.0);
+          vec3 kraft = vec3(0.42, 0.25, 0.11) * rib * (0.9 + 0.2 * vnoise(fc * 0.3));
+          hov = mix(kraft * 0.25, kraft, smoothstep(0.08, 0.6, tone));
+        } else if (kind < 4.0) {
+          // photocopy: hard threshold, toner speckle
+          hov = mix(vec3(0.04), paperT, step(0.32 + (gr - 0.5) * 0.25, Lo));
+        } else if (kind < 5.0) {
+          // riso: two loud inks, slightly off register
+          vec3 d2 = vec3(0.03, 0.02, 0.22);
+          vec3 l2 = vec3(1.0, 0.1, 0.42);
+          hov = mix(d2, l2, smoothstep(0.05, 0.6, Lo + (gr - 0.5) * 0.1));
         } else {
-          hov = mix(liteA, inkA, tone) * fib;
+          // punk filter: posterised to three steps, mint + pink, scratchy marks
+          float q = floor(tone * 3.0) / 2.0;
+          hov = mix(vec3(0.01), mix(vec3(0.11, 0.75, 0.47), vec3(1.0, 0.1, 0.42), step(0.75, q)), q);
+          float scratch = step(0.985, hash(vec2(floor((fc.x + fc.y * 0.6) / 2.0), hph)));
+          hov = mix(hov, vec3(0.95), scratch);
         }
-        // a torn white edge where two bands meet
-        float bw = 0.035 + vnoise(rq * 30.0 + hph) * 0.05;
-        hov = mix(hov, fib * vec3(0.95, 0.92, 0.84), 1.0 - smoothstep(bw, bw + 0.02, bandEdge));
       }
       vec3 obj = mix(mono, hov, uHover);
-      float objMask = max(inCore, prot * smoothstep(0.03, 0.09, baseL));
+      float coreT = hasF * (1.0 - smoothstep(0.985, 1.0, fdT));
+      float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fdT)));
+      objMask = max(objMask, inRings * smoothstep(0.03, 0.09, baseL));
       col = mix(col, obj, P * objMask);
 
-      // cut out with scissors: ragged white paper rim + a cast shadow (not across the rings)
+      // torn by hand: lopsided white rim (wide on one side), fibres, and a cast shadow
       float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
-      float rimW = 0.03 + vnoise(rq * 9.0) * 0.035 + vnoise(rq * 40.0 + boil) * 0.012;
-      float rim = smoothstep(0.995, 1.005, fd) * (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.008, fd));
-      float fdS = length(dq - vec2(0.022, -0.03) * uFocus.z) / max(uFocus.z, 1e-4);
-      float shadow = (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.05, fdS)) * step(1.0 + rimW, fd);
-      col *= 1.0 - shadow * 0.6 * P * notRing;
-      col = mix(col, fib * vec3(0.95, 0.92, 0.84), rim * P * notRing);
+      float rim = smoothstep(0.995, 1.004, fdT) * (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.006, fdT));
+      float fdS = length(rq - vec2(0.025, -0.035)) / outline;
+      float shadow = (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.05, fdS)) * step(1.0 + rimW, fdT);
+      col *= 1.0 - shadow * 0.7 * P * notRing;
+      vec3 paperEdge = fib * mix(vec3(0.97, 0.95, 0.9), vec3(0.85, 0.8, 0.7), tearHi * 0.6);
+      col = mix(col, paperEdge, rim * P * notRing);
     }
   }
 
