@@ -28,10 +28,12 @@ uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fract
 uniform float uFocusR; // radius that also holds its rings
 uniform float uHover;  // 0..1 pointer resting on the framed body
 uniform sampler2D uCollage; // LAYER 1: the background collage (punkCollage.ts)
-uniform sampler2D uTear;    // LAYER 2: the framed body's torn-outline profile (punkFrames.ts)
-uniform vec3 uFrameA;       // back paper A: offset xy (× radius), scale
-uniform vec3 uFrameB;       // back paper B
-uniform vec3 uNeon;         // back paper B ink
+uniform sampler2D uTear;    // LAYER 2: the framed body's angular paper stack, polar profiles (punkFrames.ts)
+uniform vec3 uInkA;         // front sheet A ink
+uniform vec3 uInkB;         // middle sheet B ink (neon)
+uniform vec3 uInkC;         // back sheet C ink
+uniform sampler2D uOrbits;  // punk orbit graphics, drawn in screen space (punkOrbits.ts)
+uniform float uOrbitOn;
 uniform float uCollageGain;
 uniform float uCalm;
 
@@ -42,6 +44,16 @@ float vnoise(vec2 p){
   f = f * f * (3.0 - 2.0 * f);
   float a = hash(i), b = hash(i + vec2(1.0, 0.0)), c = hash(i + vec2(0.0, 1.0)), d = hash(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// edge distance (× planet radius) of one paper sheet of the stack, along the direction of q
+float sheetEdge(vec2 q, vec4 m){
+  float u = atan(q.y, q.x) / 6.2832 + 0.5;
+  return 0.6 + dot(texture2D(uTear, vec2(u, 0.25)), m) * 2.8;
+}
+float sheetRim(vec2 q, vec4 m){
+  float u = atan(q.y, q.x) / 6.2832 + 0.5;
+  return dot(texture2D(uTear, vec2(u, 0.75)), m) * 0.3;
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
@@ -57,17 +69,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float hasF = step(0.0001, uFocus.z);
   float fd = length(dq) / max(uFocus.z, 1e-4);
   vec2 rq = dq / max(uFocus.z, 1e-4);
-  // this body's own torn outline (a polar profile — the shader's clipPath)
-  float tAng = atan(rq.y, rq.x);
-  vec4 tp = texture2D(uTear, vec2(tAng / 6.2832 + 0.5, 0.5));
-  vec2 ac = vec2(cos(tAng), sin(tAng));
-  float tearHi = vnoise(ac * 60.0 + boil * 0.15);          // fibres along the tear
-  float outline = 0.88 + tp.r * 0.2;
-  float rimW = tp.g * 0.18 * (0.75 + 0.5 * tearHi);
-  float fdT = fd / outline;
-  // protect the disc + its paper rim, and anything lit (rings) inside the ring radius
+  // the planet stays a true sphere; one radius unit in screen pixels (for anti-aliasing)
+  float aaR = 1.5 * uPx / max(uFocus.z * resolution.y, 1.0);
+  // protect the disc and anything lit (rings) inside the ring radius
   float inRings = 1.0 - smoothstep(0.98, 1.04, length(dq) / max(uFocusR, 1e-4));
-  float prot = hasF * max(1.0 - smoothstep(uFrameB.z * 1.12, uFrameB.z * 1.2, fd), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
+  float prot = hasF * max(1.0 - smoothstep(1.0, 1.06, fd), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
   float inCore = hasF * (1.0 - smoothstep(0.985, 1.0, fd));
   // hover: the whole cut-out swaps paper stock / medium every ~0.3 s
   float hph = floor(time * 3.4);
@@ -161,6 +167,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     // lit things (moons, orbits, the Sun's corona) stay visible on top of the collage
     float keep = smoothstep(0.05, 0.22, Lc);
     col = mix(col, mix(bg, col, keep), P);
+    // punk orbits: bold neon strokes on top of the collage (behind the framed planet)
+    vec4 ob = texture2D(uOrbits, uv);
+    float oa = ob.a * uOrbitOn * P;
+    if (hasF < 0.5) col = mix(col, ob.rgb, oa);
 
     // ---- the framed body: one paper stock, printed in a single hue (the chapter accent) ----
     if (hasF > 0.5) {
@@ -214,51 +224,56 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       }
       vec3 obj = mix(mono, hov, uHover);
 
-      // ===== LAYER 2 — the paper stack behind the planet (each layer torn on its own) =====
-      vec2 shOff = vec2(0.025, -0.035);
-      // back paper B (neon, coarse dots)
-      vec2 qb = (rq - uFrameB.xy) / uFrameB.z;
-      float angB = atan(qb.y, qb.x);
-      vec4 tB = texture2D(uTear, vec2(angB / 6.2832 + 0.5, 0.5));
-      float oB = 0.9 + tB.a * 0.2;
-      float dB = length(qb) / oB;
-      float dBs = length(qb - shOff) / oB;
-      col *= 1.0 - P * 0.6 * (1.0 - smoothstep(0.99, 1.05, dBs)) * step(1.0, dB);
-      vec2 gB = mat2(0.94, -0.34, 0.34, 0.94) * fc / 9.0;
-      float dotB = 1.0 - smoothstep(0.2, 0.3, length(fract(gB) - 0.5));
-      vec3 paperB = uNeon * (1.0 - dotB * 0.35) * fib;
-      float rimB = tB.g * 0.4 + 0.006;
-      float inB = 1.0 - smoothstep(0.995, 1.0, dB);
-      float edgeB = (1.0 - smoothstep(1.0 - rimB, 1.0 - rimB + 0.004, dB)) ;
-      col = mix(col, mix(fib * vec3(0.95, 0.93, 0.88), paperB, edgeB), P * inB);
-      // back paper A (accent-tinted cream, fine dots)
-      vec2 qa = (rq - uFrameA.xy) / uFrameA.z;
-      float angA = atan(qa.y, qa.x);
-      vec4 tA = texture2D(uTear, vec2(angA / 6.2832 + 0.5, 0.5));
-      float oA = 0.9 + tA.b * 0.2;
-      float dA = length(qa) / oA;
-      float dAs = length(qa - shOff) / oA;
-      col *= 1.0 - P * 0.6 * (1.0 - smoothstep(0.99, 1.05, dAs)) * step(1.0, dA);
-      vec2 gA = mat2(0.97, 0.26, -0.26, 0.97) * fc / 5.0;
-      float dotA = 1.0 - smoothstep(0.15, 0.24, length(fract(gA) - 0.5));
-      vec3 paperA = mix(uAccent, paperT, 0.62) * (1.0 - dotA * 0.22) * fib;
-      float rimA = tA.g * 0.3 + 0.005;
-      float inA = 1.0 - smoothstep(0.995, 1.0, dA);
-      float edgeA = 1.0 - smoothstep(1.0 - rimA, 1.0 - rimA + 0.004, dA);
-      col = mix(col, mix(fib * vec3(0.96, 0.94, 0.9), paperA, edgeA), P * inA);
-      float coreT = hasF * (1.0 - smoothstep(0.985, 1.0, fdT));
-      float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fdT)));
+      // ===== LAYER 2 — angular torn-paper stack behind the planet: C (back), B, A (front) =====
+      vec2 shOff = vec2(0.05, -0.075);            // every sheet casts a shadow down-right
+      vec3 white = fib * vec3(0.97, 0.95, 0.9);   // the torn white core of the paper
+      for (int k = 0; k < 3; k++) {
+        vec4 m = k == 0 ? vec4(0.0, 1.0, 0.0, 0.0) : k == 1 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
+        float eS = sheetEdge(rq, m);
+        float d = length(rq);
+        float inS = 1.0 - smoothstep(eS - aaR, eS + aaR, d);
+        vec2 qs = rq - shOff;
+        float es = sheetEdge(qs, m);
+        float sh = (1.0 - smoothstep(es - 0.04, es + 0.04, length(qs))) * (1.0 - inS);
+        col *= 1.0 - 0.6 * P * sh;
+        float rw = sheetRim(rq, m) * (0.7 + 0.6 * vnoise(rq * 40.0 + float(k) * 7.0));
+        float core = smoothstep(eS - rw - aaR, eS - rw, d);
+        vec3 ink = k == 0 ? uInkC : k == 1 ? uInkB : uInkA;
+        float Li = luma(ink);
+        vec3 paper;
+        if (k == 0) {
+          // back sheet: a loud or black stock with photocopy speckle and white scratches
+          float scr = step(0.992, hash(vec2(floor((fc.x * 0.8 + fc.y) / 2.0), 3.0 + boil)));
+          float spk = step(0.93, hash(floor(fc / 2.0) + boil));
+          paper = mix(ink, vec3(0.9), max(scr * 0.7, spk * 0.25 * step(Li, 0.1))) * fib;
+        } else if (k == 1) {
+          // middle sheet: neon with coarse halftone dots
+          vec2 gB = mat2(0.94, -0.34, 0.34, 0.94) * fc / 9.0;
+          float dotB = 1.0 - smoothstep(0.2, 0.3, length(fract(gB) - 0.5));
+          paper = ink * (1.0 - dotB * 0.35) * fib;
+        } else {
+          // front sheet: off-white / newsprint with fine dots and ruled news lines
+          vec2 gA = mat2(0.97, 0.26, -0.26, 0.97) * fc / 5.0;
+          float dotA = 1.0 - smoothstep(0.15, 0.24, length(fract(gA) - 0.5));
+          float rule = step(0.78, fract(fc.y / 6.0)) * step(0.35, vnoise(vec2(fc.x / 40.0, floor(fc.y / 6.0))));
+          paper = ink * (1.0 - dotA * 0.18) * (1.0 - rule * 0.22 * step(0.5, Li)) * fib;
+        }
+        col = mix(col, mix(paper, white, core), P * inS);
+      }
+      // orbits run over the paper but pass behind the planet
+      col = mix(col, ob.rgb, oa);
+
+      // the planet: a clean spherical cut-out, a thin scissor-cut white keyline and a drop shadow
+      float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
+      float kw = 0.028 + 0.012 * vnoise(rq * 6.0);
+      float shP = (1.0 - smoothstep(1.0 + kw, 1.0 + kw + 0.06, length(rq - shOff * 0.6))) * step(1.0 + kw, fd);
+      col *= 1.0 - shP * 0.55 * P * notRing;
+      float key = smoothstep(1.0 - aaR, 1.0, fd) * (1.0 - smoothstep(1.0 + kw, 1.0 + kw + aaR, fd));
+      col = mix(col, white, key * P * notRing);
+      float coreT = hasF * (1.0 - smoothstep(1.0 - aaR, 1.0, fd));
+      float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fd)));
       objMask = max(objMask, inRings * smoothstep(0.03, 0.09, baseL));
       col = mix(col, obj, P * objMask);
-
-      // torn by hand: lopsided white rim (wide on one side), fibres, and a cast shadow
-      float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
-      float rim = smoothstep(0.995, 1.004, fdT) * (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.006, fdT));
-      float fdS = length(rq - vec2(0.025, -0.035)) / outline;
-      float shadow = (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.05, fdS)) * step(1.0 + rimW, fdT);
-      col *= 1.0 - shadow * 0.7 * P * notRing;
-      vec3 paperEdge = fib * mix(vec3(0.97, 0.95, 0.9), vec3(0.85, 0.8, 0.7), tearHi * 0.6);
-      col = mix(col, paperEdge, rim * P * notRing);
     }
   }
 
@@ -289,9 +304,11 @@ export class ComicEffect extends Effect {
         ['uHover', new THREE.Uniform(0)],
         ['uCollage', new THREE.Uniform(null)],
         ['uTear', new THREE.Uniform(null)],
-        ['uFrameA', new THREE.Uniform(new THREE.Vector3(0.05, -0.06, 1.08))],
-        ['uFrameB', new THREE.Uniform(new THREE.Vector3(-0.07, 0.055, 1.15))],
-        ['uNeon', new THREE.Uniform(new THREE.Color('#46e6b4'))],
+        ['uInkA', new THREE.Uniform(new THREE.Color('#f2ecdc'))],
+        ['uInkB', new THREE.Uniform(new THREE.Color('#ff2fa8'))],
+        ['uInkC', new THREE.Uniform(new THREE.Color('#0b0a0c'))],
+        ['uOrbits', new THREE.Uniform(null)],
+        ['uOrbitOn', new THREE.Uniform(0)],
         ['uCollageGain', new THREE.Uniform(0.82)],
         ['uCalm', new THREE.Uniform(0.5)],
       ]),

@@ -57,7 +57,7 @@ void main(){
 }
 `;
 
-interface OrbitLine {
+export interface OrbitLine {
   body: Body;
   line: THREE.Line<THREE.BufferGeometry, THREE.ShaderMaterial>;
 }
@@ -67,7 +67,7 @@ export class SolarSystem {
   readonly sun: Sun;
   readonly bodies: Body[] = [];
   readonly byId = new Map<string, Body>();
-  private orbits: OrbitLine[] = [];
+  readonly orbits: OrbitLine[] = [];
   private orbitGroup = new THREE.Group();
   readonly asteroids: THREE.InstancedMesh;
   readonly kuiper: THREE.InstancedMesh;

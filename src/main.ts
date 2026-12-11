@@ -25,7 +25,8 @@ import { initMusicToggle, music } from './ui/music';
 import { initGlitchText } from './ui/glitchText';
 import { initRansom } from './ui/ransom';
 import { CollageTexture } from './scene/punkCollage';
-import { FRAME, neonFor, tearTexture } from './scene/punkFrames';
+import { FRAME, inksFor, tearTexture } from './scene/punkFrames';
+import { PunkOrbits } from './scene/punkOrbits';
 import { closeModal, openModal } from './ui/modal';
 import { renderColourPreview } from './ui/colourPreview';
 import { gasHtml } from './ui/gasPanel';
@@ -365,8 +366,16 @@ function start3d(): void {
   const collage = new CollageTexture();
   stage.comic.u('uCollage').value = collage.texture;
   stage.comic.u('uTear').value = tearTexture('earth');
-  (stage.comic.u('uFrameA').value as THREE.Vector3).set(FRAME.a.dx, FRAME.a.dy, FRAME.a.scale);
-  (stage.comic.u('uFrameB').value as THREE.Vector3).set(FRAME.b.dx, FRAME.b.dy, FRAME.b.scale);
+  const setInks = (id: string) => {
+    const ink = inksFor(id);
+    (stage.comic.u('uInkA').value as THREE.Color).copy(ink.a);
+    (stage.comic.u('uInkB').value as THREE.Color).copy(ink.b);
+    (stage.comic.u('uInkC').value as THREE.Color).copy(ink.c);
+  };
+  setInks('earth');
+  // punk orbits: bold neon paths drawn in screen space, composited behind the framed planet
+  const punkOrbits = new PunkOrbits(sys);
+  stage.comic.u('uOrbits').value = punkOrbits.texture;
   stage.comic.u('uCollageGain').value = FRAME.collageGain;
   stage.comic.u('uCalm').value = FRAME.calm;
   const fv = new THREE.Vector3();
@@ -417,7 +426,7 @@ function start3d(): void {
     if (bestId && bestId !== focusId) {
       focusId = bestId;
       stage.comic.u('uTear').value = tearTexture(focusId);
-      (stage.comic.u('uNeon').value as THREE.Color).copy(neonFor(focusId));
+      setInks(focusId);
     }
     if (best < 0.045) fu.set(0, 0, 0);
     fr.value = outer;
@@ -448,7 +457,16 @@ function start3d(): void {
     stars.update(dt, elapsed, stage.camera);
 
     const ov = rig.weight('overview');
-    sys.setOrbitOpacity(0.28 + 0.72 * Math.max(ov, rig.weight('sun') * 0.4));
+    const orbitW = Math.max(ov, rig.weight('sun') * 0.4);
+    // punk swaps the thin glowing trails for bold poster orbits (punkOrbits.ts)
+    sys.setOrbitOpacity((0.28 + 0.72 * orbitW) * (1 - Math.min(1, multiverse.punk * 2)));
+    if (multiverse.punk > 0.01) {
+      punkOrbits.draw(stage.camera, Math.min(1, multiverse.punk * 1.2) * (0.62 + 0.38 * orbitW), Math.floor(multiverse.step / 3));
+      stage.comic.u('uOrbitOn').value = 1;
+    } else {
+      punkOrbits.clear();
+      stage.comic.u('uOrbitOn').value = 0;
+    }
 
     // scroll velocity → streaks (signed: up vs down look different)
     const lv = getLenis()?.velocity ?? 0;
