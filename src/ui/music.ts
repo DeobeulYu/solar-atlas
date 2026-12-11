@@ -3,7 +3,7 @@ import { onLangChange, t } from '../i18n';
 /**
  * "Orbit Slow Jam": an original space R&B loop, synthesised live with the Web Audio API.
  * No audio files: every sound is built from oscillators and noise.
- *  - 76 BPM, swung 16ths
+ *  - five tracks (76 / 66 / 88 / 94 / 98 BPM), swung 16ths
  *  - Dm9 → Gm9 → B♭maj7(♯11) → A7(♭9), one bar each
  *  - FM electric-piano chords, a wide detuned pad, a round sub bass, soft kick, snare on 2 & 4,
  *    swung hats, bell arpeggios into a dotted-8th delay, a long generated reverb and vinyl crackle
@@ -18,12 +18,12 @@ interface Song {
   id: string;
   bpm: number;
   swing: number;
-  style: 'slow' | 'lullaby' | 'groove';
+  style: 'slow' | 'lullaby' | 'groove' | 'neosoul' | 'bounce';
   chords: Chord[];
   lead: Note[];
 }
 
-/** Three original tracks in one mood (space R&B), different tempo, key, groove and tune. */
+/** Five original tracks in one mood (space R&B), different tempo, key, groove and tune. */
 export const SONGS: Song[] = [
   {
     // Dm9 → Gm9 → B♭maj7♯11 → A7♭9 · swung slow jam, keys + bell call-and-response
@@ -75,6 +75,44 @@ export const SONGS: Song[] = [
       [1, 0, 74, 3], [1, 3, 76, 3], [1, 6, 72, 6],
       [2, 0, 76, 2], [2, 2, 79, 2], [2, 4, 84, 4], [2, 8, 83, 2], [2, 10, 81, 6],
       [3, 0, 80, 4], [3, 4, 76, 4], [3, 8, 71, 8],
+    ],
+  },
+  {
+    // Fm9 → B♭m9 → E♭13 → A♭maj9 · 94 BPM neo-soul: lazy off-beat keys, rimshots, ghosted kick
+    id: 'satellite',
+    bpm: 94,
+    swing: 0.16,
+    style: 'neosoul',
+    chords: [
+      { root: 41, notes: [56, 60, 63, 65, 67], bell: [77, 80, 84, 82] },
+      { root: 46, notes: [56, 58, 60, 61, 65], bell: [77, 80, 82, 85] },
+      { root: 39, notes: [55, 60, 61, 65], bell: [79, 82, 84, 85] },
+      { root: 44, notes: [56, 58, 60, 63, 67], bell: [75, 79, 80, 84] },
+    ],
+    lead: [
+      [0, 0, 77, 3], [0, 3, 80, 3], [0, 6, 82, 2], [0, 8, 84, 6], [0, 14, 82, 2],
+      [1, 0, 80, 4], [1, 4, 77, 4], [1, 10, 75, 6],
+      [2, 2, 72, 2], [2, 4, 75, 2], [2, 6, 77, 4], [2, 10, 80, 2], [2, 12, 77, 4],
+      [3, 0, 75, 8], [3, 8, 72, 4], [3, 12, 70, 4],
+    ],
+  },
+  {
+    // E♭maj9 → Dm7 → Cm9 → F13sus · 98 BPM bounce: claps, rolling hats, a sliding sub, pluck hook
+    id: 'bounce',
+    bpm: 98,
+    swing: 0.08,
+    style: 'bounce',
+    chords: [
+      { root: 39, notes: [55, 58, 62, 63, 65], bell: [79, 82, 86, 87] },
+      { root: 38, notes: [57, 60, 62, 65], bell: [77, 81, 84, 86] },
+      { root: 36, notes: [55, 58, 62, 63, 67], bell: [75, 79, 82, 86] },
+      { root: 41, notes: [58, 60, 62, 63, 67], bell: [77, 79, 82, 84] },
+    ],
+    lead: [
+      [0, 2, 75, 2], [0, 4, 77, 2], [0, 6, 79, 4], [0, 11, 77, 1], [0, 12, 75, 4],
+      [1, 0, 74, 6], [1, 8, 72, 2], [1, 10, 74, 2], [1, 12, 69, 4],
+      [2, 2, 72, 2], [2, 4, 75, 2], [2, 6, 79, 3], [2, 9, 82, 3], [2, 12, 79, 4],
+      [3, 0, 77, 6], [3, 6, 75, 2], [3, 8, 74, 8],
     ],
   },
 ];
@@ -304,6 +342,26 @@ class SpaceJam {
     for (const k of [0.011, 0.023]) this.noiseHit(at + k, 'bandpass', 1400, 1.2, 0.09, 0.05, 0.4);
   }
 
+  /** Rimshot: a short, woody click (neo-soul backbeat). */
+  private rim(at: number): void {
+    this.noiseHit(at, 'bandpass', 3200, 4, 0.13, 0.04, 0.5);
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(520, at);
+    const g = ctx.createGain();
+    this.env(g, at, 0.1, 0.001, 0.05);
+    o.connect(g).connect(this.bus);
+    o.start(at);
+    o.stop(at + 0.08);
+  }
+
+  /** Clap: a few noise bursts a hair apart, then a short roomy tail. */
+  private clap(at: number): void {
+    for (const k of [0, 0.009, 0.019]) this.noiseHit(at + k, 'bandpass', 1500, 1.4, 0.16, 0.03, 0.3);
+    this.noiseHit(at + 0.028, 'bandpass', 1300, 0.9, 0.18, 0.2, 1);
+  }
+
   private hat(at: number, vel: number, open = false): void {
     this.noiseHit(at, 'highpass', 7600, 0.5, 0.07 * vel, open ? 0.22 : 0.045, 0.08);
   }
@@ -424,6 +482,50 @@ class SpaceJam {
       } else if (s === 0) this.bass(chord.root, at, S * 15, 0.5);
       // music-box triplet-ish bells: every 3rd 16th in the 2nd half of each phrase
       if ((bar % 4 >= 2 || breakdown) && s % 3 === 0 && s < 15) this.bell(chord.bell[(s / 3) % chord.bell.length], at, 0.35 + Math.random() * 0.3);
+      return;
+    }
+
+    if (song.style === 'neosoul') {
+      // lazy, behind-the-beat keys on the off-beats
+      if (s === 0) stab(0.75, S * 5);
+      if (s === 7) stab(0.55, S * 3);
+      if (s === 10 && bar % 2 === 0) stab(0.45, S * 4);
+      if (!breakdown) {
+        const r = chord.root;
+        const line: [number, number, number, number][] = [
+          [0, 0, 4, 1], [5, 12, 1, 0.55], [6, 0, 2, 0.8], [10, 7, 2, 0.75], [13, 10, 1, 0.5], [14, 12, 2, 0.7],
+        ];
+        for (const [st, iv, len, v] of line) if (st === s) this.bass(r + iv, at, S * len, v);
+        if (s === 0 || s === 9 || (s === 3 && bar % 2 === 1)) this.kick(at, s === 0 ? 1 : s === 3 ? 0.45 : 0.8);
+        if (s === 4 || s === 12) this.rim(at);
+        if (s === 12 && bar % 4 === 3) this.snare(at);
+        this.hat(at, s % 4 === 0 ? 0.55 : s % 2 === 0 ? 0.4 : 0.22, s === 14 && bar % 2 === 1);
+      } else if (s === 0) this.bass(chord.root, at, S * 14, 0.55);
+      if ((bar % 4 === 3 || breakdown) && s % 4 === 2) this.bell(chord.bell[(s >> 2) % chord.bell.length], at, 0.4 + Math.random() * 0.3);
+      return;
+    }
+
+    if (song.style === 'bounce') {
+      if (s === 0) stab(0.85, S * 6);
+      if (s === 6 || (s === 14 && bar % 2 === 0)) stab(0.5, S * 2);
+      if (!breakdown) {
+        const r = chord.root;
+        // sub follows the kick, with an octave jump at the end of each bar
+        if (s === 0) this.bass(r, at, S * 3, 1);
+        if (s === 3) this.bass(r, at, S * 3, 0.8);
+        if (s === 10) this.bass(r + 7, at, S * 2, 0.8);
+        if (s === 14) this.bass(r + 12, at, S * 2, 0.7);
+        if (s === 0 || s === 3 || s === 10 || (s === 11 && bar % 2 === 1)) this.kick(at, s === 0 ? 1 : 0.75);
+        if (s === 4 || s === 12) this.clap(at);
+        // straight 8ths with rolls (32nds) into beats 2 and 4
+        if (s % 2 === 0) this.hat(at, s % 4 === 0 ? 0.6 : 0.45);
+        if (s === 7 || s === 15) {
+          this.hat(at, 0.3);
+          this.hat(at + S / 2, 0.38);
+          if (bar % 2 === 1) this.hat(at + S * 0.75, 0.42);
+        }
+      } else if (s === 0) this.bass(chord.root, at, S * 14, 0.55);
+      if (breakdown && s % 2 === 0) this.bell(chord.bell[(s / 2) % chord.bell.length] + (s >= 8 ? 12 : 0), at, 0.45 + Math.random() * 0.3);
       return;
     }
 
@@ -553,10 +655,13 @@ export function initMusicToggle(): void {
   const sync = () => {
     btn.setAttribute('aria-pressed', String(music.on));
     btn.querySelector('.mv__label')!.textContent = t(music.on ? 'music.on' : 'music.off');
+    // phones: the long label is hidden, so a note icon + a short word says "this is the music"
+    const short = btn.querySelector('.music__short');
+    if (short) short.textContent = t('music.off');
     btn.title = t('music.title');
     btn.setAttribute('aria-label', `${t(music.on ? 'music.on' : 'music.off')} — ${t('music.title')}`);
   };
-  // track picker: a small ▾ button next to the toggle opens a menu of the three songs
+  // track picker: a small ▾ button next to the toggle opens a menu of the songs
   const saved = Number(localStorage.getItem(SONG_KEY) ?? 0);
   if (saved > 0 && saved < SONGS.length) music.setSong(saved);
   const pickBtn = document.getElementById('music-pick') as HTMLButtonElement | null;
