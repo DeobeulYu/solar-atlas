@@ -28,7 +28,7 @@ uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fract
 uniform float uFocusR; // radius that also holds its rings
 uniform float uHover;  // 0..1 pointer resting on the framed body
 uniform sampler2D uCollage; // LAYER 1: the background collage (punkCollage.ts)
-uniform sampler2D uTear;    // LAYER 2: the framed body's angular paper stack, polar profiles (punkFrames.ts)
+uniform sampler2D uTear;    // LAYER 2: the framed body's sticker contour + organic paper pieces, polar profiles (punkFrames.ts)
 uniform vec3 uInkA;         // front sheet A ink
 uniform vec3 uInkB;         // middle sheet B ink (neon)
 uniform vec3 uInkC;         // back sheet C ink
@@ -224,7 +224,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       }
       vec3 obj = mix(mono, hov, uHover);
 
-      // ===== LAYER 2 — angular torn-paper stack behind the planet: C (back), B, A (front) =====
+      // ===== LAYER 2 — organic torn-paper pieces behind the sticker: C (back), B, A (front) =====
       vec2 shOff = vec2(0.05, -0.075);            // every sheet casts a shadow down-right
       vec3 white = fib * vec3(0.97, 0.95, 0.9);   // the torn white core of the paper
       for (int k = 0; k < 3; k++) {
@@ -263,9 +263,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       // orbits run over the paper but pass behind the planet
       col = mix(col, ob.rgb, oa);
 
-      // the planet: a clean spherical cut-out, a thin scissor-cut white keyline and a drop shadow
+      // the planet: a clean sphere inside a white die-cut sticker contour (width wanders per body)
       float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
-      float kw = 0.028 + 0.012 * vnoise(rq * 6.0);
+      float kw = texture2D(uTear, vec2(atan(rq.y, rq.x) / 6.2832 + 0.5, 0.25)).r * 0.3;
       float shP = (1.0 - smoothstep(1.0 + kw, 1.0 + kw + 0.06, length(rq - shOff * 0.6))) * step(1.0 + kw, fd);
       col *= 1.0 - shP * 0.55 * P * notRing;
       float key = smoothstep(1.0 - aaR, 1.0, fd) * (1.0 - smoothstep(1.0 + kw, 1.0 + kw + aaR, fd));
