@@ -24,6 +24,8 @@ import { initCursor } from './ui/cursor';
 import { initMusicToggle, music } from './ui/music';
 import { initGlitchText } from './ui/glitchText';
 import { initRansom } from './ui/ransom';
+import { CollageTexture } from './scene/punkCollage';
+import { FRAME, neonFor, tearTexture } from './scene/punkFrames';
 import { closeModal, openModal } from './ui/modal';
 import { renderColourPreview } from './ui/colourPreview';
 import { gasHtml } from './ui/gasPanel';
@@ -359,8 +361,17 @@ function start3d(): void {
     el.toggleAttribute('data-lenis-prevent', q > 0.5 && el.scrollHeight > el.clientHeight + 2);
   };
 
-  // ----- punk: the body that fills the most screen becomes one clean paper cut-out -----
+  // ----- punk: layer 1 = background collage texture, layer 2 = per-body torn paper frame -----
+  const collage = new CollageTexture();
+  stage.comic.u('uCollage').value = collage.texture;
+  stage.comic.u('uTear').value = tearTexture('earth');
+  (stage.comic.u('uFrameA').value as THREE.Vector3).set(FRAME.a.dx, FRAME.a.dy, FRAME.a.scale);
+  (stage.comic.u('uFrameB').value as THREE.Vector3).set(FRAME.b.dx, FRAME.b.dy, FRAME.b.scale);
+  stage.comic.u('uCollageGain').value = FRAME.collageGain;
+  stage.comic.u('uCalm').value = FRAME.calm;
   const fv = new THREE.Vector3();
+  const wp = new THREE.Vector3();
+  let focusId = '';
   const pointer = { x: -1, y: -1, pulse: 0 };
   let hover = 0;
   const toUv = (e: PointerEvent) => {
@@ -382,11 +393,13 @@ function start3d(): void {
       stage.comic.u('uHover').value = hover = 0;
       return;
     }
+    collage.ensure();
     const cam = stage.camera;
     const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
     let best = 0;
     let outer = 0;
-    const consider = (pos: THREE.Vector3, r: number, ringOuter: number) => {
+    let bestId = '';
+    const consider = (id: string, pos: THREE.Vector3, r: number, ringOuter: number) => {
       const d = pos.distanceTo(cam.position);
       if (d <= r * 1.01) return;
       fv.copy(pos).project(cam);
@@ -394,12 +407,18 @@ function start3d(): void {
       const rh = (r / Math.sqrt(d * d - r * r) / tanH) * 0.5;
       if (rh > best) {
         best = rh;
+        bestId = id;
         outer = rh * Math.max(1.06, ringOuter);
         fu.set((fv.x + 1) / 2, (fv.y + 1) / 2, rh * 1.04);
       }
     };
-    for (const b of allBodies) consider(b.root.getWorldPosition(new THREE.Vector3()), b.radius, b.cfg.rings?.outer ?? 1);
-    consider(sys.sun.group.getWorldPosition(new THREE.Vector3()), sys.sun.radius, 1.12);
+    for (const b of allBodies) consider(b.id, b.root.getWorldPosition(wp), b.radius, b.cfg.rings?.outer ?? 1);
+    consider('sun', sys.sun.group.getWorldPosition(wp), sys.sun.radius, 1.12);
+    if (bestId && bestId !== focusId) {
+      focusId = bestId;
+      stage.comic.u('uTear').value = tearTexture(focusId);
+      (stage.comic.u('uNeon').value as THREE.Color).copy(neonFor(focusId));
+    }
     if (best < 0.045) fu.set(0, 0, 0);
     fr.value = outer;
     const aspect = window.innerWidth / window.innerHeight;

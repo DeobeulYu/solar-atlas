@@ -27,6 +27,13 @@ uniform float uPunk;
 uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fraction of height); z = 0 → none
 uniform float uFocusR; // radius that also holds its rings
 uniform float uHover;  // 0..1 pointer resting on the framed body
+uniform sampler2D uCollage; // LAYER 1: the background collage (punkCollage.ts)
+uniform sampler2D uTear;    // LAYER 2: the framed body's torn-outline profile (punkFrames.ts)
+uniform vec3 uFrameA;       // back paper A: offset xy (× radius), scale
+uniform vec3 uFrameB;       // back paper B
+uniform vec3 uNeon;         // back paper B ink
+uniform float uCollageGain;
+uniform float uCalm;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -50,19 +57,17 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float hasF = step(0.0001, uFocus.z);
   float fd = length(dq) / max(uFocus.z, 1e-4);
   vec2 rq = dq / max(uFocus.z, 1e-4);
-  // a real tear is lopsided: the outline wanders and the white edge is wide on one side,
-  // almost gone on another (periodic noise around the angle, so there is no seam)
+  // this body's own torn outline (a polar profile — the shader's clipPath)
   float tAng = atan(rq.y, rq.x);
+  vec4 tp = texture2D(uTear, vec2(tAng / 6.2832 + 0.5, 0.5));
   vec2 ac = vec2(cos(tAng), sin(tAng));
-  float tearLow = vnoise(ac * 1.6 + 11.0);                 // big lopsided lobes
-  float tearMid = vnoise(ac * 5.0 + 3.0);
-  float tearHi = vnoise(ac * 34.0 + boil * 0.15);          // fibres
-  float outline = 1.0 + (tearMid - 0.5) * 0.05 + (tearHi - 0.5) * 0.012;  // the paper edge
-  float rimW = 0.004 + pow(tearLow, 2.6) * 0.16 + tearHi * 0.018 * tearLow;
+  float tearHi = vnoise(ac * 60.0 + boil * 0.15);          // fibres along the tear
+  float outline = 0.88 + tp.r * 0.2;
+  float rimW = tp.g * 0.18 * (0.75 + 0.5 * tearHi);
   float fdT = fd / outline;
   // protect the disc + its paper rim, and anything lit (rings) inside the ring radius
   float inRings = 1.0 - smoothstep(0.98, 1.04, length(dq) / max(uFocusR, 1e-4));
-  float prot = hasF * max(1.0 - smoothstep(1.0 + rimW + 0.06, 1.0 + rimW + 0.1, fdT), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
+  float prot = hasF * max(1.0 - smoothstep(uFrameB.z * 1.12, uFrameB.z * 1.2, fd), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
   float inCore = hasF * (1.0 - smoothstep(0.985, 1.0, fd));
   // hover: the whole cut-out swaps paper stock / medium every ~0.3 s
   float hph = floor(time * 3.4);
@@ -147,63 +152,15 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     vec3 paperT = vec3(0.86, 0.79, 0.62);
     vec3 fib = vec3(0.92 + 0.16 * vnoise(fc * 0.35));
 
-    // poster collage background: jagged starburst shards fanning out behind the subject
-    vec2 bc = hasF > 0.5 ? uFocus.xy : vec2(0.5);
-    vec2 bp = (uv - bc) * vec2(aspect, 1.0);
-    float br0 = length(bp);
-    float ba = atan(bp.y, bp.x);
-    vec3 bg = vec3(0.008, 0.007, 0.01);
-    for (int k = 0; k < 3; k++) {
-      float fk = float(k);
-      float K = 5.0 + fk * 3.0;
-      float rotk = hash(vec2(fk, 3.0)) * 6.2832 + (hash(vec2(boil, fk)) - 0.5) * 0.015;
-      float x = fract((ba + rotk) / 6.2832) * K;
-      float id = floor(x);
-      float fr = fract(x);
-      float len = (0.45 + 0.9 * hash(vec2(id, fk + 1.0))) * (1.25 - fk * 0.22) + (hash(vec2(id + boil, fk)) - 0.5) * 0.015;
-      float skew = (hash(vec2(id, fk + 7.0)) - 0.5) * 0.5;
-      float jag = (vnoise(vec2(br0 * 18.0, id * 3.1 + fk * 9.0)) - 0.5) * 0.14;
-      float w = 1.0 - abs(fr - 0.5 - skew * (1.0 - br0 / max(len, 0.01)) + jag) * 2.0;
-      float m = w - br0 / len;                       // > 0 inside the spike
-      float on = step(0.28, hash(vec2(id + 5.0, fk)));
-      if (on > 0.5 && m > -0.035) {
-        float h = hash(vec2(id, fk + 13.0));
-        vec3 c;
-        if (h < 0.17) c = vec3(1.0, 0.08, 0.42);                     // hot pink
-        else if (h < 0.4) c = vec3(0.11, 0.75, 0.47);               // mint
-        else if (h < 0.52) c = vec3(0.88, 0.85, 0.02);              // acid yellow
-        else if (h < 0.74) {                                        // newspaper with text
-          float row = floor(fc.y / 7.0);
-          float word = floor((fc.x + hash(vec2(row, id)) * 60.0) / (14.0 + 18.0 * hash(vec2(row, id + 1.0))));
-          float txt = step(2.0, mod(fc.y, 7.0)) * step(mod(fc.y, 7.0), 5.0)
-                    * step(0.25, hash(vec2(word, row))) * step(0.3, fract(fc.x / 4.3)) * step(0.35, hash(floor(fc / 3.0)));
-          c = mix(vec3(0.78, 0.74, 0.62), vec3(0.06), txt * 0.85);
-        } else if (h < 0.88) {                                      // black with white halftone
-          float dm = 1.0 - smoothstep(0.18, 0.26, length(fract(mat2(0.7071, -0.7071, 0.7071, 0.7071) * fc / 7.0) - 0.5));
-          c = mix(vec3(0.01), vec3(0.85), dm * 0.8);
-        } else {                                                    // pink halftone
-          float dm = 1.0 - smoothstep(0.25, 0.33, length(fract(fc / 6.0) - 0.5));
-          c = mix(vec3(0.35, 0.02, 0.18), vec3(1.0, 0.25, 0.6), dm);
-        }
-        c *= 0.62;                                                  // keep it behind the subject
-        // ink outline, then a ragged white torn edge on the inside
-        float edgeIn = 1.0 - smoothstep(0.0, 0.03 + vnoise(vec2(br0 * 40.0, id + fk)) * 0.03, m);
-        vec3 layer = mix(c, fib * vec3(0.85, 0.82, 0.74), edgeIn * step(0.0, m) * 0.9);
-        layer = mix(layer, vec3(0.005), step(m, 0.0));
-        bg = layer;
-      }
-    }
-    // stars and scratchy marks dropped on top
-    vec2 sg = fc / 90.0;
-    vec2 sid = floor(sg);
-    vec2 sp = fract(sg) - 0.5 - (vec2(hash(sid + 2.0), hash(sid + 4.0)) - 0.5) * 0.5;
-    float sa = atan(sp.y, sp.x) + hash(sid) * 6.28;
-    float sr = length(sp);
-    float star = step(0.82, hash(sid + 9.0)) * (1.0 - smoothstep(0.0, 0.015, sr - (0.06 + 0.07 * pow(abs(cos(sa * 2.5)), 6.0))));
-    bg = mix(bg, hash(sid + 1.0) < 0.5 ? vec3(0.8, 0.85, 0.85) : vec3(1.0, 0.1, 0.45), star * 0.8);
-    // lit things (moons, orbits, the Sun's corona) stay visible on top of the poster
-    float keep = smoothstep(0.08, 0.3, Lc);
-    col = mix(col, mix(bg, col, keep), P * (1.0 - prot));
+    // ===== LAYER 1 — background collage (its own texture, drawn by punkCollage.ts) =====
+    vec2 cuv = uv + (vec2(hash(vec2(boil, 1.0)), hash(vec2(boil, 2.0))) - 0.5) * texelSize * uPx * 3.0;
+    vec3 bg = texture2D(uCollage, cuv).rgb * uCollageGain;
+    // hierarchy: the collage quiets down around the subject so the planet reads first
+    if (hasF > 0.5) bg *= mix(uCalm, 1.0, smoothstep(1.2, 2.4, fd));
+    else bg *= 0.62;  // overview: the orbit map is the subject
+    // lit things (moons, orbits, the Sun's corona) stay visible on top of the collage
+    float keep = smoothstep(0.05, 0.22, Lc);
+    col = mix(col, mix(bg, col, keep), P);
 
     // ---- the framed body: one paper stock, printed in a single hue (the chapter accent) ----
     if (hasF > 0.5) {
@@ -256,6 +213,39 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
         }
       }
       vec3 obj = mix(mono, hov, uHover);
+
+      // ===== LAYER 2 — the paper stack behind the planet (each layer torn on its own) =====
+      vec2 shOff = vec2(0.025, -0.035);
+      // back paper B (neon, coarse dots)
+      vec2 qb = (rq - uFrameB.xy) / uFrameB.z;
+      float angB = atan(qb.y, qb.x);
+      vec4 tB = texture2D(uTear, vec2(angB / 6.2832 + 0.5, 0.5));
+      float oB = 0.9 + tB.a * 0.2;
+      float dB = length(qb) / oB;
+      float dBs = length(qb - shOff) / oB;
+      col *= 1.0 - P * 0.6 * (1.0 - smoothstep(0.99, 1.05, dBs)) * step(1.0, dB);
+      vec2 gB = mat2(0.94, -0.34, 0.34, 0.94) * fc / 9.0;
+      float dotB = 1.0 - smoothstep(0.2, 0.3, length(fract(gB) - 0.5));
+      vec3 paperB = uNeon * (1.0 - dotB * 0.35) * fib;
+      float rimB = tB.g * 0.4 + 0.006;
+      float inB = 1.0 - smoothstep(0.995, 1.0, dB);
+      float edgeB = (1.0 - smoothstep(1.0 - rimB, 1.0 - rimB + 0.004, dB)) ;
+      col = mix(col, mix(fib * vec3(0.95, 0.93, 0.88), paperB, edgeB), P * inB);
+      // back paper A (accent-tinted cream, fine dots)
+      vec2 qa = (rq - uFrameA.xy) / uFrameA.z;
+      float angA = atan(qa.y, qa.x);
+      vec4 tA = texture2D(uTear, vec2(angA / 6.2832 + 0.5, 0.5));
+      float oA = 0.9 + tA.b * 0.2;
+      float dA = length(qa) / oA;
+      float dAs = length(qa - shOff) / oA;
+      col *= 1.0 - P * 0.6 * (1.0 - smoothstep(0.99, 1.05, dAs)) * step(1.0, dA);
+      vec2 gA = mat2(0.97, 0.26, -0.26, 0.97) * fc / 5.0;
+      float dotA = 1.0 - smoothstep(0.15, 0.24, length(fract(gA) - 0.5));
+      vec3 paperA = mix(uAccent, paperT, 0.62) * (1.0 - dotA * 0.22) * fib;
+      float rimA = tA.g * 0.3 + 0.005;
+      float inA = 1.0 - smoothstep(0.995, 1.0, dA);
+      float edgeA = 1.0 - smoothstep(1.0 - rimA, 1.0 - rimA + 0.004, dA);
+      col = mix(col, mix(fib * vec3(0.96, 0.94, 0.9), paperA, edgeA), P * inA);
       float coreT = hasF * (1.0 - smoothstep(0.985, 1.0, fdT));
       float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fdT)));
       objMask = max(objMask, inRings * smoothstep(0.03, 0.09, baseL));
@@ -297,6 +287,13 @@ export class ComicEffect extends Effect {
         ['uFocus', new THREE.Uniform(new THREE.Vector3())],
         ['uFocusR', new THREE.Uniform(0)],
         ['uHover', new THREE.Uniform(0)],
+        ['uCollage', new THREE.Uniform(null)],
+        ['uTear', new THREE.Uniform(null)],
+        ['uFrameA', new THREE.Uniform(new THREE.Vector3(0.05, -0.06, 1.08))],
+        ['uFrameB', new THREE.Uniform(new THREE.Vector3(-0.07, 0.055, 1.15))],
+        ['uNeon', new THREE.Uniform(new THREE.Color('#46e6b4'))],
+        ['uCollageGain', new THREE.Uniform(0.82)],
+        ['uCalm', new THREE.Uniform(0.5)],
       ]),
     });
   }

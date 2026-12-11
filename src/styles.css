@@ -3081,3 +3081,15 @@ main {
 .punk .is-glitching .gch.rn--acc-ink { background: var(--ink); color: var(--accent); }
 .punk .is-glitching .gch.rn--0 { background: var(--punk-paper); }
 .punk .is-glitching .gch.rn--4 { background: radial-gradient(circle, rgba(0, 0, 0, 0.28) 30%, transparent 33%) 0 0 / 5px 5px, var(--punk-news); }
+
+/* Pass 6d — punk: anything that sits straight on the collage gets its own strip of paper */
+.punk .hint,
+.punk .scroll-cue {
+  width: fit-content;
+  padding: 0.3rem 0.6rem;
+  color: var(--punk-paper);
+  background: var(--ink);
+  clip-path: var(--jag);
+  rotate: -0.6deg;
+}
+.punk .scroll-cue span { color: var(--yellow); }
