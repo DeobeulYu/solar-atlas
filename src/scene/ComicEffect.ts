@@ -172,16 +172,21 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     float oa = ob.a * uOrbitOn * P;
     if (hasF < 0.5) col = mix(col, ob.rgb, oa);
 
-    // ---- the framed body: one paper stock, printed in a single hue (the chapter accent) ----
+    // ---- the framed body: its own natural colours, printed on paper (poster steps, halftone) ----
     if (hasF > 0.5) {
       float Lo = Lc;
       vec3 inkA = uAccent * 0.04 + vec3(0.004, 0.003, 0.006);
-      vec3 liteA = mix(uAccent, paperT, 0.42);
       float tone = smoothstep(0.012, 0.7, Lo);
       vec2 gq2 = mat2(0.7071, -0.7071, 0.7071, 0.7071) * fc / 6.0;
       float midT = tone * (1.0 - tone) * 4.0;
       float hd = 1.0 - smoothstep(0.22, 0.34, length(fract(gq2) - 0.5));
-      vec3 mono = mix(inkA, liteA, tone) * (1.0 - hd * midT * 0.32) * fib;
+      // the real planet colour (with the slight plate offset), a touch more saturated, in print steps
+      vec3 nat = vec3(r, base.g, b);
+      float Ln = luma(nat);
+      nat = mix(vec3(Ln), nat, 1.2);
+      nat = floor(nat * 10.0 + 0.5) / 10.0;
+      nat = max(nat, vec3(0.012, 0.01, 0.018));          // night side: deep ink, never a hole
+      vec3 mono = clamp(nat, 0.0, 1.0) * (1.0 - hd * midT * 0.28) * fib;
       vec3 hov = mono;
       if (uHover > 0.001) {
         // the whole cut-out is re-made in another medium
