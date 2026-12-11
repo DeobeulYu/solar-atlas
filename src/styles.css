@@ -3047,3 +3047,31 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .collage i { animation: none; }
 }
+
+/* Pass 6b — punk: glitch letters stay paper scraps; hero letters are pasted too */
+.punk .is-glitching .gch.rn {
+  color: var(--ink);
+  text-shadow: none;
+  padding: 0.04em 0.06em 0;
+  transition: none;
+}
+.punk .is-glitching .gch.rn--1 { color: var(--punk-paper); }
+.punk .is-glitching .gch.rn--5 { color: #fff; }
+.punk .hero__title {
+  filter: drop-shadow(4px 4px 0 var(--ink));
+}
+.punk .hero__title .char.rn {
+  padding: 0.02em 0.07em 0;
+  margin: 0 0.015em;
+  line-height: 1;
+  color: var(--ink);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  background-color: var(--punk-paper);
+}
+.punk .hero__title .char.rn--1 { color: var(--punk-paper); background: var(--ink); }
+.punk .hero__title .char.rn--2 { background: var(--magenta); }
+.punk .hero__title .char.rn--3 { background: var(--yellow); }
+.punk .hero__title .char.rn--4 { background: radial-gradient(circle, rgba(0, 0, 0, 0.28) 30%, transparent 33%) 0 0 / 5px 5px, var(--punk-news); }
+.punk .hero__title .char.rn--5 { color: #fff; background: var(--punk-blue); }
+.punk .hero__title { cursor: crosshair; }

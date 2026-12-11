@@ -46,8 +46,20 @@ function tick(r: Run): void {
   r.n++;
   // every few beats the whole word jumps to one typeface together
   const together = r.n % 6 === 0 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null;
+  const punk = document.documentElement.classList.contains('punk');
   r.spans.forEach((s, i) => {
     if (r.chars[i] === ' ') return;
+    if (punk) {
+      // punk universe: every beat each letter is re-cut from another paper scrap
+      const font = Math.random() < 0.7 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null;
+      s.className = `gch rn rn--${Math.floor(Math.random() * 6)} rn-cut${Math.floor(Math.random() * 3)}`;
+      s.style.fontFamily = font ? font.f : '';
+      s.style.fontWeight = font?.w ? String(font.w) : '';
+      s.style.fontStyle = font?.s ?? '';
+      const tilt = ((Math.random() - 0.5) * 16).toFixed(1);
+      s.style.transform = `rotate(${tilt}deg) scaleY(${Math.random() < 0.25 ? -1 : 1})`;
+      return;
+    }
     const roll = Math.random();
     const font = together ?? (roll < 0.6 ? FONTS[Math.floor(Math.random() * FONTS.length)] : null);
     const flip = Math.random() < 0.3;

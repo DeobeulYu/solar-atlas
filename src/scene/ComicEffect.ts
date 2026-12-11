@@ -24,6 +24,9 @@ uniform float uVel;
 uniform vec3 uAccent;
 uniform float uPx;
 uniform float uPunk;
+uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fraction of height); z = 0 → none
+uniform float uFocusR; // radius that also holds its rings
+uniform float uHover;  // 0..1 pointer resting on the framed body
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -47,6 +50,20 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec2 cid = vec2(0.0), cnb = vec2(0.0);
   vec2 ca = vec2(0.0), cb = vec2(0.0);
   float d1 = 9.0, d2 = 9.0;
+  // the framed body stays one clean cut-out: no scraps, no seams across it
+  vec2 dq = (uv - uFocus.xy) * vec2(aspect, 1.0);
+  float hasF = step(0.0001, uFocus.z);
+  float fd = length(dq) / max(uFocus.z, 1e-4);
+  // protect the disc + its paper rim, and anything lit (rings) inside the ring radius
+  float inRings = 1.0 - smoothstep(0.98, 1.04, length(dq) / max(uFocusR, 1e-4));
+  float prot = hasF * max(1.0 - smoothstep(1.08, 1.14, fd), inRings * smoothstep(0.02, 0.07, luma(inputColor.rgb)));
+  float inCore = hasF * (1.0 - smoothstep(0.985, 1.0, fd));
+  // hover: the cut-out is re-cut into torn bands that slide like universes stacked on each other
+  float hph = floor(time * 7.0);
+  vec2 rq = dq / max(uFocus.z, 1e-4);
+  float bandC = (rq.y * 0.8 + rq.x * 0.5 + (vnoise(rq * 5.0 + hph) - 0.5) * 0.16) * 1.7 + hash(vec2(hph, 1.0));
+  float band = floor(bandC);
+  float bandEdge = min(fract(bandC), 1.0 - fract(bandC));
   if (P > 0.001) {
     vec2 ip = floor(cp);
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
@@ -67,6 +84,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     st = cuv + rel / vec2(aspect, 1.0);
     st += (vec2(hash(cid + 1.0), hash(cid + 2.0)) - 0.5) * 0.022 * P
         + (vec2(hash(cid + boil * 1.3), hash(cid + boil * 2.1)) - 0.5) * 0.003 * P;
+    st = mix(st, uv, prot);
+    // hovering: each torn band of the cut-out is pasted a little off
+    st += (vec2(hash(vec2(band, hph)), hash(vec2(band + 7.0, hph))) - 0.5) * 0.012 * uHover * inCore * P;
   }
 
   // slice displacement (glitch)
@@ -177,7 +197,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       // plain scrap: the comic print, punched up
       pk = mix(vec3(Lc), col, 1.5);
     }
-    col = mix(col, pk, P);
+    float baseL = luma(base.rgb);
+    col = mix(col, pk, P * (1.0 - prot));
 
     // torn paper seams between scraps: ragged white fibre edge + a cast shadow
     vec2 nab = normalize(cb - ca);
@@ -188,8 +209,59 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     vec3 fibre = mix(paperC, vec3(1.0), vnoise(fc * 0.6));
     float under = step(hash(cid + 9.9), hash(cnb + 9.9));   // the lower scrap gets the shadow
     float shade = under * (1.0 - smoothstep(w, w + 0.05, bd)) * 0.55;
-    col *= 1.0 - shade * P;
-    col = mix(col, fibre, seam * P);
+    col *= 1.0 - shade * P * (1.0 - prot);
+    col = mix(col, fibre, seam * P * (1.0 - prot));
+
+    // ---- the framed body: one paper stock, printed in a single hue (the chapter accent) ----
+    if (hasF > 0.5) {
+      float Lo = luma(col);
+      vec3 paperT = vec3(0.86, 0.79, 0.62);
+      vec3 inkA = uAccent * 0.04 + vec3(0.004, 0.003, 0.006);
+      vec3 liteA = mix(uAccent, paperT, 0.42);
+      float tone = smoothstep(0.012, 0.7, Lo);
+      vec2 gq2 = mat2(0.7071, -0.7071, 0.7071, 0.7071) * fc / 6.0;
+      float midT = tone * (1.0 - tone) * 4.0;
+      float hd = 1.0 - smoothstep(0.22, 0.34, length(fract(gq2) - 0.5));
+      vec3 fib = vec3(0.92 + 0.16 * vnoise(fc * 0.35));
+      vec3 mono = mix(inkA, liteA, tone) * (1.0 - hd * midT * 0.32) * fib;
+      vec3 hov = mono;
+      if (uHover > 0.001) {
+        float bh = hash(vec2(band, hph));
+        float k2 = hash(vec2(band + 3.0, hph));
+        float gr = hash(fc + hph);
+        if (bh < 0.2) {
+          hov = mix(vec3(0.05), paperT, step(0.3 + (gr - 0.5) * 0.25, Lo));
+        } else if (bh < 0.4) {
+          vec3 d2 = k2 < 0.5 ? vec3(0.02, 0.03, 0.2) : vec3(0.06, 0.005, 0.09);
+          vec3 l2 = k2 < 0.5 ? vec3(1.0, 0.12, 0.3) : vec3(0.7, 1.0, 0.05);
+          hov = mix(d2, l2, tone);
+        } else if (bh < 0.6) {
+          vec2 gq3 = mat2(0.866, -0.5, 0.5, 0.866) * fc / 7.0;
+          float rr = sqrt(clamp(1.0 - Lo * 1.2, 0.0, 1.0)) * 0.6;
+          hov = mix(vec3(0.82, 0.76, 0.6), vec3(0.06), 1.0 - smoothstep(rr - 0.08, rr + 0.08, length(fract(gq3) - 0.5)));
+        } else if (bh < 0.8) {
+          float stp = step(0.5, fract((fc.x - fc.y) / 10.0));
+          hov = mix(inkA, mix(liteA, uAccent, stp), tone);
+        } else {
+          hov = mix(liteA, inkA, tone) * fib;
+        }
+        // a torn white edge where two bands meet
+        float bw = 0.035 + vnoise(rq * 30.0 + hph) * 0.05;
+        hov = mix(hov, fib * vec3(0.95, 0.92, 0.84), 1.0 - smoothstep(bw, bw + 0.02, bandEdge));
+      }
+      vec3 obj = mix(mono, hov, uHover);
+      float objMask = max(inCore, prot * smoothstep(0.03, 0.09, baseL));
+      col = mix(col, obj, P * objMask);
+
+      // cut out with scissors: ragged white paper rim + a cast shadow (not across the rings)
+      float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
+      float rimW = 0.03 + vnoise(rq * 9.0) * 0.035 + vnoise(rq * 40.0 + boil) * 0.012;
+      float rim = smoothstep(0.995, 1.005, fd) * (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.008, fd));
+      float fdS = length(dq - vec2(0.022, -0.03) * uFocus.z) / max(uFocus.z, 1e-4);
+      float shadow = (1.0 - smoothstep(1.0 + rimW, 1.0 + rimW + 0.05, fdS)) * step(1.0 + rimW, fd);
+      col *= 1.0 - shadow * 0.6 * P * notRing;
+      col = mix(col, fib * vec3(0.95, 0.92, 0.84), rim * P * notRing);
+    }
   }
 
   // paper grain + inked frame vignette
@@ -214,6 +286,9 @@ export class ComicEffect extends Effect {
         ['uAccent', new THREE.Uniform(new THREE.Color('#ffb347'))],
         ['uPx', new THREE.Uniform(1)],
         ['uPunk', new THREE.Uniform(0)],
+        ['uFocus', new THREE.Uniform(new THREE.Vector3())],
+        ['uFocusR', new THREE.Uniform(0)],
+        ['uHover', new THREE.Uniform(0)],
       ]),
     });
   }

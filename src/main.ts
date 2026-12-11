@@ -359,6 +359,57 @@ function start3d(): void {
     el.toggleAttribute('data-lenis-prevent', q > 0.5 && el.scrollHeight > el.clientHeight + 2);
   };
 
+  // ----- punk: the body that fills the most screen becomes one clean paper cut-out -----
+  const fv = new THREE.Vector3();
+  const pointer = { x: -1, y: -1, pulse: 0 };
+  let hover = 0;
+  const toUv = (e: PointerEvent) => {
+    pointer.x = e.clientX / window.innerWidth;
+    pointer.y = 1 - e.clientY / window.innerHeight;
+  };
+  window.addEventListener('pointermove', toUv, { passive: true });
+  // touch has no hover: a tap on the planet plays the paper shuffle for a moment
+  window.addEventListener('pointerdown', (e) => {
+    toUv(e);
+    if (e.pointerType !== 'mouse') pointer.pulse = performance.now() + 1600;
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => (pointer.x = pointer.y = -1));
+  const focusFrame = (dt: number) => {
+    const fu = stage.comic.u('uFocus').value as THREE.Vector3;
+    const fr = stage.comic.u('uFocusR');
+    if (multiverse.punk < 0.01) {
+      fu.set(0, 0, 0);
+      stage.comic.u('uHover').value = hover = 0;
+      return;
+    }
+    const cam = stage.camera;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2));
+    let best = 0;
+    let outer = 0;
+    const consider = (pos: THREE.Vector3, r: number, ringOuter: number) => {
+      const d = pos.distanceTo(cam.position);
+      if (d <= r * 1.01) return;
+      fv.copy(pos).project(cam);
+      if (fv.z > 1 || Math.abs(fv.x) > 1.5 || Math.abs(fv.y) > 1.5) return;
+      const rh = (r / Math.sqrt(d * d - r * r) / tanH) * 0.5;
+      if (rh > best) {
+        best = rh;
+        outer = rh * Math.max(1.06, ringOuter);
+        fu.set((fv.x + 1) / 2, (fv.y + 1) / 2, rh * 1.04);
+      }
+    };
+    for (const b of allBodies) consider(b.root.getWorldPosition(new THREE.Vector3()), b.radius, b.cfg.rings?.outer ?? 1);
+    consider(sys.sun.group.getWorldPosition(new THREE.Vector3()), sys.sun.radius, 1.12);
+    if (best < 0.045) fu.set(0, 0, 0);
+    fr.value = outer;
+    const aspect = window.innerWidth / window.innerHeight;
+    const over =
+      fu.z > 0 && Math.hypot((pointer.x - fu.x) * aspect, pointer.y - fu.y) < fu.z && !popup.panelOpen;
+    const want = over && (pointer.pulse === 0 || performance.now() < pointer.pulse || matchMedia('(hover: hover)').matches) ? 1 : 0;
+    hover += (want - hover) * Math.min(1, dt * (want ? 10 : 5));
+    stage.comic.u('uHover').value = reducedMotion ? 0 : hover;
+  };
+
   // ----- the frame -----
   let simT = 0;
   let vel = 0;
@@ -388,6 +439,7 @@ function start3d(): void {
     c.u('uStep').value = multiverse.step;
     c.u('uVel').value = reducedMotion ? 0 : vel;
     stage.holdOnTwos = multiverse.glitch > 0.15 && multiverse.on;
+    focusFrame(dt);
 
     // planet-first layout: the corner badge while the planet is alone, the card once you scroll on
     rig.panel += ((popup.panelOpen ? 1 : 0) - rig.panel) * Math.min(1, dt * 6);

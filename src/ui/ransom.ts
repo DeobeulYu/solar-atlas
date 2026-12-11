@@ -78,7 +78,69 @@ function all(on: boolean): void {
   document.querySelectorAll<HTMLElement>(SEL).forEach((el) => (on ? paste(el) : unpaste(el)));
 }
 
+/* ---- hero title "Solar Atlas": pasted letters that keep getting re-cut ---- */
+const HERO = '.hero__title .char';
+let heroIdle = 0;
+let heroHot = 0;
+
+function cutChar(c: HTMLElement, r: () => number, wild: boolean): void {
+  c.classList.forEach((k) => (k.startsWith('rn') ? c.classList.remove(k) : undefined));
+  c.classList.add('rn', `rn--${Math.floor(r() * LOOKS)}`, `rn-cut${Math.floor(r() * 3)}`);
+  c.style.fontFamily = LATIN[Math.floor(r() * LATIN.length)];
+  const tilt = ((r() - 0.5) * (wild ? 22 : 12)).toFixed(1);
+  const flip = wild && r() < 0.25 ? -1 : 1;
+  c.style.transform = `translateY(${((r() - 0.5) * 0.14).toFixed(3)}em) rotate(${tilt}deg) scaleY(${flip})`;
+}
+
+function heroOn(): void {
+  const chars = [...document.querySelectorAll<HTMLElement>(HERO)];
+  chars.forEach((c, i) => {
+    const r = seed('Solar Atlas', i);
+    let n = 0;
+    cutChar(c, () => r(++n), false);
+  });
+  window.clearInterval(heroIdle);
+  if (reduced()) return;
+  // idle: now and then one letter is swapped for a scrap from another magazine
+  heroIdle = window.setInterval(() => {
+    if (heroHot) return;
+    const c = chars[Math.floor(Math.random() * chars.length)];
+    cutChar(c, Math.random, false);
+  }, 650);
+}
+
+function heroOff(): void {
+  window.clearInterval(heroIdle);
+  window.clearInterval(heroHot);
+  heroHot = 0;
+  document.querySelectorAll<HTMLElement>(HERO).forEach((c) => {
+    c.classList.forEach((k) => (k.startsWith('rn') ? c.classList.remove(k) : undefined));
+    c.style.fontFamily = '';
+    c.style.transform = '';
+  });
+}
+
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function initHero(): void {
+  const h = document.querySelector<HTMLElement>('.hero__title');
+  if (!h) return;
+  // hover: the whole word gets re-cut, flipped and re-pasted ~9×/s
+  h.addEventListener('pointerenter', () => {
+    if (multiverse.mode !== 'punk' || reduced() || heroHot) return;
+    const chars = [...h.querySelectorAll<HTMLElement>('.char')];
+    heroHot = window.setInterval(() => chars.forEach((c) => cutChar(c, Math.random, true)), 110);
+  });
+  h.addEventListener('pointerleave', () => {
+    if (!heroHot) return;
+    window.clearInterval(heroHot);
+    heroHot = 0;
+    if (multiverse.mode === 'punk') heroOn();
+  });
+}
+
 export function initRansom(): void {
+  initHero();
   let last = '';
   multiverse.onStyle(() => {
     const on = multiverse.mode === 'punk';
@@ -86,6 +148,8 @@ export function initRansom(): void {
     if (key === last) return;
     last = key;
     all(on);
+    if (on) heroOn();
+    else heroOff();
   });
   // i18n rewrote the titles: re-paste the new text
   onLangChange(() => {
