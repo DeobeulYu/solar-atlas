@@ -165,13 +165,6 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     // ===== LAYER 1 — background collage (its own texture, drawn by punkCollage.ts) =====
     vec2 cuv = uv + (vec2(hash(vec2(boil, 1.0)), hash(vec2(boil, 2.0))) - 0.5) * texelSize * uPx * 3.0;
     vec3 bg = texture2D(uCollage, cuv).rgb * uCollageGain;
-    // multiverse: a few blocks of the wall are torn out of another dimension — shifted sideways,
-    // re-printed in one cyan or magenta plate with scanlines, re-picked on every boil
-    vec2 bc = floor(vec2(uv.x * 9.0, uv.y * 26.0));
-    float pickBlk = step(0.962, hash(bc + boil * 1.7));
-    vec3 bgG = texture2D(uCollage, cuv + vec2((hash(bc + 5.0 + boil) - 0.5) * 0.12, 0.0)).rgb;
-    vec3 plate = hash(bc + 9.0 + boil) < 0.5 ? MV_CYAN : MV_MAGENTA;
-    bg = mix(bg, (0.25 + bgG) * plate * (0.7 + 0.3 * step(0.5, fract(fc.y / 3.0))), pickBlk);
     // hierarchy: the collage quiets down around the subject so the planet reads first
     if (hasF > 0.5) bg *= mix(uCalm, 1.0, smoothstep(1.2, 2.4, fd));
     else bg *= 0.62;  // overview: the orbit map is the subject

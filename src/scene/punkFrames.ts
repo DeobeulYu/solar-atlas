@@ -37,8 +37,8 @@ export const FRAME = {
     a: ['#ffe21a', '#2ee6ff', '#ff2fa8', '#f2ecdc', '#6b2bd9', '#2346ff'],
   },
   /** background collage brightness (0..1) and how much it calms around the planet */
-  collageGain: 0.86,
-  calm: 0.52,
+  collageGain: 0.64,
+  calm: 0.38,
 };
 
 const N = 512;

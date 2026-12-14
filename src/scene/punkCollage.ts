@@ -340,7 +340,7 @@ export function drawCollage(width: number, height: number, seed = 7): HTMLCanvas
   ctx.translate(W / 2, H / 2);
   newspaper(ctx, r, W, H);
   ctx.restore();
-  ctx.fillStyle = 'rgba(10,9,12,0.4)';
+  ctx.fillStyle = 'rgba(10,9,12,0.55)';
   ctx.fillRect(0, 0, W, H);
 
   for (let i = 0; i < COLLAGE.strips; i++) blackStrip(ctx, r, r() * W, (i + 0.5) / COLLAGE.strips * H, W * (0.6 + r() * 0.6), S * (0.12 + r() * 0.12));
