@@ -999,7 +999,8 @@ main .sizes {
   gap: 0.3rem;
   min-height: 28px;
   padding: 0.05rem 0.5rem 0.05rem 0.3rem;
-  translate: -50% -100%;
+  translate: -50% -100%; /* JS adds the on-screen position to this */
+  transform-origin: 50% 100%; /* hover grows up out of the stem, staying under the pointer */
   font-family: var(--font-display);
   font-size: 0.78rem;
   letter-spacing: 0.05em;

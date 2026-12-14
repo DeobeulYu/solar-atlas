@@ -108,7 +108,10 @@ export class Markers {
       }
       m.el.hidden = false;
       m.el.style.opacity = String(Math.min(1, (w - 0.05) * 2));
-      m.el.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+      // position lives in `translate` (not `transform`): the hover `scale` is applied after
+      // `translate` but before `transform`, so scaling would multiply a transform-based position
+      // and fling the chip ~170 px off the pointer, which un-hovers it — an endless flicker
+      m.el.style.translate = `calc(${sx.toFixed(1)}px - 50%) calc(${sy.toFixed(1)}px - 100%)`;
     }
   }
 }
