@@ -27,6 +27,10 @@ uniform float uPunk;
 uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fraction of height); z = 0 → none
 uniform float uFocusR; // radius that also holds its rings
 uniform float uHover;  // 0..1 pointer resting on the framed body
+// multiverse plate inks (linear): #2ee6ff cyan, #ff2fa8 magenta, #ffe21a yellow
+const vec3 MV_CYAN = vec3(0.027, 0.79, 1.0);
+const vec3 MV_MAGENTA = vec3(1.0, 0.028, 0.39);
+const vec3 MV_YELLOW = vec3(1.0, 0.76, 0.01);
 uniform sampler2D uCollage; // LAYER 1: the background collage (punkCollage.ts)
 uniform sampler2D uTear;    // LAYER 2: the framed body's sticker contour + organic paper pieces, polar profiles (punkFrames.ts)
 uniform vec3 uInkA;         // front sheet A ink
@@ -161,6 +165,13 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     // ===== LAYER 1 — background collage (its own texture, drawn by punkCollage.ts) =====
     vec2 cuv = uv + (vec2(hash(vec2(boil, 1.0)), hash(vec2(boil, 2.0))) - 0.5) * texelSize * uPx * 3.0;
     vec3 bg = texture2D(uCollage, cuv).rgb * uCollageGain;
+    // multiverse: a few blocks of the wall are torn out of another dimension — shifted sideways,
+    // re-printed in one cyan or magenta plate with scanlines, re-picked on every boil
+    vec2 bc = floor(vec2(uv.x * 9.0, uv.y * 26.0));
+    float pickBlk = step(0.962, hash(bc + boil * 1.7));
+    vec3 bgG = texture2D(uCollage, cuv + vec2((hash(bc + 5.0 + boil) - 0.5) * 0.12, 0.0)).rgb;
+    vec3 plate = hash(bc + 9.0 + boil) < 0.5 ? MV_CYAN : MV_MAGENTA;
+    bg = mix(bg, (0.25 + bgG) * plate * (0.7 + 0.3 * step(0.5, fract(fc.y / 3.0))), pickBlk);
     // hierarchy: the collage quiets down around the subject so the planet reads first
     if (hasF > 0.5) bg *= mix(uCalm, 1.0, smoothstep(1.2, 2.4, fd));
     else bg *= 0.62;  // overview: the orbit map is the subject
@@ -229,19 +240,36 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       }
       vec3 obj = mix(mono, hov, uHover);
 
+      // ===== MULTIVERSE EDGE — the cut-out leaks into other dimensions =====
+      // glitch slices: a few horizontal bands of the paper frame jump sideways (re-picked on the boil)
+      float band = floor(rq.y * 7.0 + hash(vec2(boil, 11.0)) * 7.0);
+      float pickB = step(0.78, hash(vec2(band, boil + 13.0)));
+      vec2 fq = rq + vec2((hash(vec2(band, boil + 17.0)) - 0.5) * 0.3 * pickB, 0.0);
+      // colour-plate ghosts: the whole back sheet printed again in cyan and magenta, off register
+      vec2 gOff = vec2(0.075, 0.045) + (vec2(hash(vec2(boil, 21.0)), hash(vec2(boil, 22.0))) - 0.5) * 0.06;
+      vec4 mBack = vec4(0.0, 1.0, 0.0, 0.0);
+      vec2 qM = fq - gOff, qC = fq + gOff;
+      float inGM = 1.0 - smoothstep(sheetEdge(qM, mBack) - aaR, sheetEdge(qM, mBack) + aaR, length(qM));
+      float inGC = 1.0 - smoothstep(sheetEdge(qC, mBack) - aaR, sheetEdge(qC, mBack) + aaR, length(qC));
+      float dG = 1.0 - smoothstep(0.24, 0.34, length(fract(rot * fc / 4.5) - 0.5));
+      float scan = 0.82 + 0.18 * step(0.5, fract(fc.y / 3.0));
+      col = mix(col, MV_CYAN * (0.62 + 0.38 * dG) * scan, P * inGC * 0.9);
+      col = mix(col, MV_MAGENTA * (0.62 + 0.38 * dG) * scan, P * inGM * 0.9);
+      col = mix(col, MV_YELLOW * scan, P * inGC * inGM * 0.75); // where both plates overlap: a yellow misprint
+
       // ===== LAYER 2 — organic torn-paper pieces behind the sticker: C (back), B, A (front) =====
       vec2 shOff = vec2(0.05, -0.075);            // every sheet casts a shadow down-right
       vec3 white = fib * vec3(0.97, 0.95, 0.9);   // the torn white core of the paper
       for (int k = 0; k < 3; k++) {
         vec4 m = k == 0 ? vec4(0.0, 1.0, 0.0, 0.0) : k == 1 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
-        float eS = sheetEdge(rq, m);
-        float d = length(rq);
+        float eS = sheetEdge(fq, m);
+        float d = length(fq);
         float inS = 1.0 - smoothstep(eS - aaR, eS + aaR, d);
-        vec2 qs = rq - shOff;
+        vec2 qs = fq - shOff;
         float es = sheetEdge(qs, m);
         float sh = (1.0 - smoothstep(es - 0.04, es + 0.04, length(qs))) * (1.0 - inS);
         col *= 1.0 - 0.6 * P * sh;
-        float rw = sheetRim(rq, m) * (0.7 + 0.6 * vnoise(rq * 40.0 + float(k) * 7.0));
+        float rw = sheetRim(fq, m) * (0.7 + 0.6 * vnoise(fq * 40.0 + float(k) * 7.0));
         float core = smoothstep(eS - rw - aaR, eS - rw, d);
         vec3 ink = k == 0 ? uInkC : k == 1 ? uInkB : uInkA;
         float Li = luma(ink);
@@ -275,6 +303,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       col *= 1.0 - shP * 0.55 * P * notRing;
       float key = smoothstep(1.0 - aaR, 1.0, fd) * (1.0 - smoothstep(1.0 + kw, 1.0 + kw + aaR, fd));
       col = mix(col, white, key * P * notRing);
+      // RGB-split fringe: cyan and magenta copies of the sticker edge peek out on either side
+      vec2 ca = vec2(0.045, 0.012) * (0.8 + 0.6 * hash(vec2(boil, 31.0)));
+      float kOut = 1.0 + kw;
+      float outK = smoothstep(kOut, kOut + aaR, fd);
+      float fC = outK * (1.0 - smoothstep(kOut, kOut + aaR, length(rq + ca)));
+      float fM = outK * (1.0 - smoothstep(kOut, kOut + aaR, length(rq - ca)));
+      col = mix(col, MV_CYAN, fC * P * notRing);
+      col = mix(col, MV_MAGENTA, fM * P * notRing);
       float coreT = hasF * (1.0 - smoothstep(1.0 - aaR, 1.0, fd));
       float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fd)));
       objMask = max(objMask, inRings * smoothstep(0.03, 0.09, baseL));

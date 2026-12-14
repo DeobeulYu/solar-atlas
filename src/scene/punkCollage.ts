@@ -340,7 +340,7 @@ export function drawCollage(width: number, height: number, seed = 7): HTMLCanvas
   ctx.translate(W / 2, H / 2);
   newspaper(ctx, r, W, H);
   ctx.restore();
-  ctx.fillStyle = 'rgba(10,9,12,0.55)';
+  ctx.fillStyle = 'rgba(10,9,12,0.4)';
   ctx.fillRect(0, 0, W, H);
 
   for (let i = 0; i < COLLAGE.strips; i++) blackStrip(ctx, r, r() * W, (i + 0.5) / COLLAGE.strips * H, W * (0.6 + r() * 0.6), S * (0.12 + r() * 0.12));
@@ -399,6 +399,9 @@ export class CollageTexture {
     const key = `${w}x${h}`;
     if (!force && key === this.drawn) return;
     this.drawn = key;
+    // the GPU copy was allocated at the old size (the 2×2 placeholder until punk is first
+    // switched on): free it, or the bigger upload fails (GL_INVALID_VALUE) and the wall stays black
+    this.texture.dispose();
     this.texture.image = drawCollage(w, h, 7);
     this.texture.needsUpdate = true;
   }
