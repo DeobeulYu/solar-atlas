@@ -590,6 +590,16 @@ export class Picker {
     if (info && !this.popup.current) this.drawOutline(p, info, lat, lon);
   }
 
+  /** Drop the press in progress (a second finger landed): no spin, no tap when it lifts. */
+  cancelPress(): void {
+    const d = this.down;
+    this.down = null;
+    document.documentElement.classList.remove('is-dragging');
+    if (!d) return;
+    if (d.dragging) d.target?.body?.release();
+    if (this.canvas.hasPointerCapture(d.id)) this.canvas.releasePointerCapture(d.id);
+  }
+
   /** Clear transient state when the chapter changes. */
   reset(): void {
     this.popup.hide();

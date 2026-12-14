@@ -190,7 +190,7 @@ function start3d(): void {
     }
     picker.enabled = true;
     if (on) multiverse.burst(0.5, 0.35, null);
-  });
+  }, () => picker.cancelPress());
   document.addEventListener('click', (e) => {
     const info = (e.target as HTMLElement).closest<HTMLElement>('[data-info]');
     if (!info) return;
@@ -349,6 +349,19 @@ function start3d(): void {
     const el = document.getElementById(c.id)!;
     return { el, card: el.querySelector<HTMLElement>('.chapter__inner'), badge: el.querySelector<HTMLElement>('.badge'), played: false };
   });
+  // a card that scrolls on its own fades its text out at the edge it scrolls past, instead of
+  // slicing lines in half at the box edge (--fade-t / --fade-b feed a CSS mask)
+  const edgeFade = (el: HTMLElement) => {
+    const above = el.scrollTop;
+    const below = el.scrollHeight - el.clientHeight - el.scrollTop;
+    el.style.setProperty('--fade-t', `${Math.round(Math.min(1, Math.max(0, above) / 48) * 56)}px`);
+    el.style.setProperty('--fade-b', `${Math.round(Math.min(1, Math.max(0, below) / 48) * 56)}px`);
+  };
+  for (const { card } of chapterEls) {
+    if (!card) continue;
+    card.addEventListener('scroll', () => edgeFade(card), { passive: true });
+    new ResizeObserver(() => edgeFade(card)).observe(card);
+  }
   const visCache = new WeakMap<HTMLElement, number>();
   const setVis = (el: HTMLElement | null, v: number) => {
     if (!el) return;

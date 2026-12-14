@@ -2386,6 +2386,15 @@ main {
   }
 }
 
+/* a scrolling card fades its text out softly at the edge it scrolls past (main.ts sets the
+   fade heights from the scroll position: 0 at the very top / bottom, so nothing is lost there) */
+.chapter__inner {
+  --fade-t: 0px;
+  --fade-b: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--fade-t), #000 calc(100% - var(--fade-b)), transparent 100%);
+}
+
 /* cards + drawer scroll on their own (wheel / touch) — show a slim inked scrollbar */
 .chapter__inner,
 .panel {

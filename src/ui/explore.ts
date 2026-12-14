@@ -12,7 +12,7 @@ const _p = new THREE.Vector3();
 
 /**
  * Explore mode: page scroll pauses, the camera holds the current planet and
- * the wheel / pinch zooms instead. Esc or "Back to scroll" leaves.
+ * the wheel / pinch zooms instead (two-finger slide + pinch also work in scroll mode). Esc or "Back to scroll" leaves.
  */
 export function initExplore(
   rig: CameraRig,
@@ -20,11 +20,11 @@ export function initExplore(
   probe: Probe,
   onPanChange: (pan: ((dx: number, dy: number) => void) | null) => void,
   onChange: (on: boolean) => void,
+  /** a second finger landed on the stage: the picker drops its one-finger spin / tap */
+  onTwoFinger: () => void = () => {},
 ): (on: boolean) => void {
   const exit = document.getElementById('explore-exit') as HTMLButtonElement;
   let on = false;
-  let pinch0 = 0;
-  let zoom0 = 1;
   const clamp = (z: number) => Math.min(2.2, Math.max(0.01, z));
   /**
    * Zoom toward the point under the pointer: scale the camera distance by f and move the
@@ -63,33 +63,63 @@ export function initExplore(
     rig.offset.addScaledVector(right, -dx * k).addScaledVector(up, dy * k);
     rig.setFollow(null);
   };
-  const touches = new Map<number, { x: number; y: number }>();
-  const pd = (e: PointerEvent) => {
-    if (!on || e.pointerType !== 'touch') return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 2) {
-      const [a, b] = [...touches.values()];
-      pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
-      zoom0 = rig.zoom;
+  /**
+   * Two fingers on the stage (phones, any chapter, scroll mode or explore): move them together
+   * to slide the view, pinch to zoom. One finger keeps its old job (scroll the page / spin the
+   * planet). Touch events, not pointer events: only a non-passive touchmove can stop the
+   * browser from scrolling the page under a two-finger drag.
+   */
+  const stage = document.getElementById('stage');
+  let two: { mx: number; my: number; dist: number; zoom: number } | null = null;
+  let parkedAt = -1; // scrollY when a scroll-mode gesture ended; scrolling away eases the view back
+  const mid = (t: TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) });
+  const begin = (t: TouchList) => {
+    const m = mid(t);
+    gsap.killTweensOf(rig.offset);
+    gsap.killTweensOf(rig, 'zoom');
+    two = { mx: m.x, my: m.y, dist: Math.max(10, m.d), zoom: rig.zoom };
+    parkedAt = -1;
+    onTwoFinger();
+    document.documentElement.classList.add('is-two-finger');
+  };
+  stage?.addEventListener('touchstart', (e) => {
+    if (e.touches.length < 2) return;
+    e.preventDefault();
+    begin(e.touches);
+  }, { passive: false });
+  stage?.addEventListener('touchmove', (e) => {
+    if (e.touches.length < 2) return;
+    e.preventDefault();
+    if (!two) begin(e.touches);
+    const m = mid(e.touches);
+    pan(m.x - two!.mx, m.y - two!.my);
+    zoomAt(m.x, m.y, two!.zoom * (two!.dist / Math.max(10, m.d)));
+    two!.mx = m.x;
+    two!.my = m.y;
+  }, { passive: false });
+  const end = (e: TouchEvent) => {
+    if (!two) return;
+    if (e.touches.length >= 2) {
+      begin(e.touches); // a finger swapped: re-anchor so the view does not jump
+      return;
     }
+    two = null;
+    document.documentElement.classList.remove('is-two-finger');
+    if (!on) parkedAt = window.scrollY;
   };
-  const pm = (e: PointerEvent) => {
-    if (!on || !touches.has(e.pointerId)) return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 2 && pinch0) {
-      const [a, b] = [...touches.values()];
-      zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, zoom0 * (pinch0 / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y))));
-    }
-  };
-  const pu = (e: PointerEvent) => {
-    touches.delete(e.pointerId);
-    if (touches.size < 2) pinch0 = 0;
-  };
+  stage?.addEventListener('touchend', end);
+  stage?.addEventListener('touchcancel', end);
+  // iOS: keep Safari's own page pinch-zoom off the stage
+  stage?.addEventListener('gesturestart', (e) => e.preventDefault());
+  // scroll mode: once the page moves on, glide the view back to the chapter's framing
+  window.addEventListener('scroll', () => {
+    if (on || two || parkedAt < 0 || Math.abs(window.scrollY - parkedAt) < 40) return;
+    parkedAt = -1;
+    rig.setFollow(null);
+    gsap.to(rig.offset, { x: 0, y: 0, z: 0, duration: 0.9, ease: 'power3.out' });
+    gsap.to(rig, { zoom: 1, duration: 0.9, ease: 'power3.out' });
+  }, { passive: true });
   window.addEventListener('wheel', wheel, { passive: false });
-  window.addEventListener('pointerdown', pd);
-  window.addEventListener('pointermove', pm);
-  window.addEventListener('pointerup', pu);
-  window.addEventListener('pointercancel', pu);
 
   const set = (v: boolean) => {
     if (v === on) return;
@@ -100,7 +130,7 @@ export function initExplore(
     if (!v) {
       gsap.to(rig.offset, { x: 0, y: 0, z: 0, duration: 0.9, ease: 'power3.inOut' });
       gsap.to(rig, { zoom: 1, duration: 0.9, ease: 'power3.inOut' });
-    } else rig.offset.set(0, 0, 0);
+    } else parkedAt = -1; // keep any two-finger framing as the starting view
     onPanChange(v ? pan : null);
     setScrollLocked(v);
     document.documentElement.classList.toggle('exploring', v);
