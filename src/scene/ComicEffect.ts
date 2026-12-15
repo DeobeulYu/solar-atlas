@@ -27,15 +27,9 @@ uniform float uPunk;
 uniform vec3 uFocus;   // punk: framed body — centre (uv) + core radius (fraction of height); z = 0 → none
 uniform float uFocusR; // radius that also holds its rings
 uniform float uHover;  // 0..1 pointer resting on the framed body
-// multiverse plate inks (linear): #2ee6ff cyan, #ff2fa8 magenta, #ffe21a yellow
-const vec3 MV_CYAN = vec3(0.027, 0.79, 1.0);
-const vec3 MV_MAGENTA = vec3(1.0, 0.028, 0.39);
-const vec3 MV_YELLOW = vec3(1.0, 0.76, 0.01);
 uniform sampler2D uCollage; // LAYER 1: the background collage (punkCollage.ts)
-uniform sampler2D uTear;    // LAYER 2: the framed body's sticker contour + organic paper pieces, polar profiles (punkFrames.ts)
-uniform vec3 uInkA;         // front sheet A ink
-uniform vec3 uInkB;         // middle sheet B ink (neon)
-uniform vec3 uInkC;         // back sheet C ink
+uniform sampler2D uFrameArt; // LAYER 2: the framed body's punk hit (punkFrames.ts), centred on it
+uniform float uFrameExt;     // half-width of that art in focus radii
 uniform sampler2D uOrbits;  // punk orbit graphics, drawn in screen space (punkOrbits.ts)
 uniform float uOrbitOn;
 uniform float uCollageGain;
@@ -50,15 +44,6 @@ float vnoise(vec2 p){
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-// edge distance (× planet radius) of one paper sheet of the stack, along the direction of q
-float sheetEdge(vec2 q, vec4 m){
-  float u = atan(q.y, q.x) / 6.2832 + 0.5;
-  return 0.6 + dot(texture2D(uTear, vec2(u, 0.25)), m) * 2.8;
-}
-float sheetRim(vec2 q, vec4 m){
-  float u = atan(q.y, q.x) / 6.2832 + 0.5;
-  return dot(texture2D(uTear, vec2(u, 0.75)), m) * 0.3;
-}
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
   float g = uGlitch;
@@ -233,77 +218,20 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       }
       vec3 obj = mix(mono, hov, uHover);
 
-      // ===== MULTIVERSE EDGE — the cut-out leaks into other dimensions =====
-      // glitch slices: a few horizontal bands of the paper frame jump sideways (re-picked on the boil)
+      // ===== LAYER 2 — the punk hit behind the world (one colour family + yellow + black ink) =====
+      // drawn per body in punkFrames.ts; boils (jitters) with the collage, and now and then a
+      // band of it glitches sideways — the multiverse slip
       float band = floor(rq.y * 7.0 + hash(vec2(boil, 11.0)) * 7.0);
-      float pickB = step(0.78, hash(vec2(band, boil + 13.0)));
-      vec2 fq = rq + vec2((hash(vec2(band, boil + 17.0)) - 0.5) * 0.3 * pickB, 0.0);
-      // colour-plate ghosts: the whole back sheet printed again in cyan and magenta, off register
-      vec2 gOff = vec2(0.075, 0.045) + (vec2(hash(vec2(boil, 21.0)), hash(vec2(boil, 22.0))) - 0.5) * 0.06;
-      vec4 mBack = vec4(0.0, 1.0, 0.0, 0.0);
-      vec2 qM = fq - gOff, qC = fq + gOff;
-      float inGM = 1.0 - smoothstep(sheetEdge(qM, mBack) - aaR, sheetEdge(qM, mBack) + aaR, length(qM));
-      float inGC = 1.0 - smoothstep(sheetEdge(qC, mBack) - aaR, sheetEdge(qC, mBack) + aaR, length(qC));
-      float dG = 1.0 - smoothstep(0.24, 0.34, length(fract(rot * fc / 4.5) - 0.5));
-      float scan = 0.82 + 0.18 * step(0.5, fract(fc.y / 3.0));
-      col = mix(col, MV_CYAN * (0.62 + 0.38 * dG) * scan, P * inGC * 0.9);
-      col = mix(col, MV_MAGENTA * (0.62 + 0.38 * dG) * scan, P * inGM * 0.9);
-      col = mix(col, MV_YELLOW * scan, P * inGC * inGM * 0.75); // where both plates overlap: a yellow misprint
-
-      // ===== LAYER 2 — organic torn-paper pieces behind the sticker: C (back), B, A (front) =====
-      vec2 shOff = vec2(0.05, -0.075);            // every sheet casts a shadow down-right
-      vec3 white = fib * vec3(0.97, 0.95, 0.9);   // the torn white core of the paper
-      for (int k = 0; k < 3; k++) {
-        vec4 m = k == 0 ? vec4(0.0, 1.0, 0.0, 0.0) : k == 1 ? vec4(0.0, 0.0, 1.0, 0.0) : vec4(0.0, 0.0, 0.0, 1.0);
-        float eS = sheetEdge(fq, m);
-        float d = length(fq);
-        float inS = 1.0 - smoothstep(eS - aaR, eS + aaR, d);
-        vec2 qs = fq - shOff;
-        float es = sheetEdge(qs, m);
-        float sh = (1.0 - smoothstep(es - 0.04, es + 0.04, length(qs))) * (1.0 - inS);
-        col *= 1.0 - 0.6 * P * sh;
-        float rw = sheetRim(fq, m) * (0.7 + 0.6 * vnoise(fq * 40.0 + float(k) * 7.0));
-        float core = smoothstep(eS - rw - aaR, eS - rw, d);
-        vec3 ink = k == 0 ? uInkC : k == 1 ? uInkB : uInkA;
-        float Li = luma(ink);
-        vec3 paper;
-        if (k == 0) {
-          // back sheet: a loud or black stock with photocopy speckle and white scratches
-          float scr = step(0.992, hash(vec2(floor((fc.x * 0.8 + fc.y) / 2.0), 3.0 + boil)));
-          float spk = step(0.93, hash(floor(fc / 2.0) + boil));
-          paper = mix(ink, vec3(0.9), max(scr * 0.7, spk * 0.25 * step(Li, 0.1))) * fib;
-        } else if (k == 1) {
-          // middle sheet: neon with coarse halftone dots
-          vec2 gB = mat2(0.94, -0.34, 0.34, 0.94) * fc / 9.0;
-          float dotB = 1.0 - smoothstep(0.2, 0.3, length(fract(gB) - 0.5));
-          paper = ink * (1.0 - dotB * 0.35) * fib;
-        } else {
-          // front sheet: off-white / newsprint with fine dots and ruled news lines
-          vec2 gA = mat2(0.97, 0.26, -0.26, 0.97) * fc / 5.0;
-          float dotA = 1.0 - smoothstep(0.15, 0.24, length(fract(gA) - 0.5));
-          float rule = step(0.78, fract(fc.y / 6.0)) * step(0.35, vnoise(vec2(fc.x / 40.0, floor(fc.y / 6.0))));
-          paper = ink * (1.0 - dotA * 0.18) * (1.0 - rule * 0.22 * step(0.5, Li)) * fib;
-        }
-        col = mix(col, mix(paper, white, core), P * inS);
-      }
-      // orbits run over the paper but pass behind the planet
+      float pickB = step(0.86, hash(vec2(band, boil + 13.0)));
+      vec2 fq = rq + vec2((hash(vec2(band, boil + 17.0)) - 0.5) * 0.22 * pickB, 0.0);
+      fq += (vec2(hash(vec2(boil, 21.0)), hash(vec2(boil, 22.0))) - 0.5) * 0.014;
+      vec2 fuv = fq / (2.0 * uFrameExt) + 0.5;
+      float inArt = step(0.0, fuv.x) * step(fuv.x, 1.0) * step(0.0, fuv.y) * step(fuv.y, 1.0);
+      vec4 art = texture2D(uFrameArt, clamp(fuv, 0.0, 1.0)) * inArt;
+      col = mix(col, art.rgb * fib, P * art.a);
+      // orbits run over the art but pass behind the planet
       col = mix(col, ob.rgb, oa);
 
-      // the planet: a clean sphere inside a white die-cut sticker contour (width wanders per body)
-      float notRing = 1.0 - smoothstep(0.05, 0.12, baseL);
-      float kw = texture2D(uTear, vec2(atan(rq.y, rq.x) / 6.2832 + 0.5, 0.25)).r * 0.3;
-      float shP = (1.0 - smoothstep(1.0 + kw, 1.0 + kw + 0.06, length(rq - shOff * 0.6))) * step(1.0 + kw, fd);
-      col *= 1.0 - shP * 0.55 * P * notRing;
-      float key = smoothstep(1.0 - aaR, 1.0, fd) * (1.0 - smoothstep(1.0 + kw, 1.0 + kw + aaR, fd));
-      col = mix(col, white, key * P * notRing);
-      // RGB-split fringe: cyan and magenta copies of the sticker edge peek out on either side
-      vec2 ca = vec2(0.045, 0.012) * (0.8 + 0.6 * hash(vec2(boil, 31.0)));
-      float kOut = 1.0 + kw;
-      float outK = smoothstep(kOut, kOut + aaR, fd);
-      float fC = outK * (1.0 - smoothstep(kOut, kOut + aaR, length(rq + ca)));
-      float fM = outK * (1.0 - smoothstep(kOut, kOut + aaR, length(rq - ca)));
-      col = mix(col, MV_CYAN, fC * P * notRing);
-      col = mix(col, MV_MAGENTA, fM * P * notRing);
       float coreT = hasF * (1.0 - smoothstep(1.0 - aaR, 1.0, fd));
       float objMask = max(coreT, prot * smoothstep(0.03, 0.09, baseL) * (1.0 - step(1.0, fd)));
       objMask = max(objMask, inRings * smoothstep(0.03, 0.09, baseL));
@@ -337,10 +265,8 @@ export class ComicEffect extends Effect {
         ['uFocusR', new THREE.Uniform(0)],
         ['uHover', new THREE.Uniform(0)],
         ['uCollage', new THREE.Uniform(null)],
-        ['uTear', new THREE.Uniform(null)],
-        ['uInkA', new THREE.Uniform(new THREE.Color('#f2ecdc'))],
-        ['uInkB', new THREE.Uniform(new THREE.Color('#ff2fa8'))],
-        ['uInkC', new THREE.Uniform(new THREE.Color('#0b0a0c'))],
+        ['uFrameArt', new THREE.Uniform(null)],
+        ['uFrameExt', new THREE.Uniform(2.5)],
         ['uOrbits', new THREE.Uniform(null)],
         ['uOrbitOn', new THREE.Uniform(0)],
         ['uCollageGain', new THREE.Uniform(0.82)],

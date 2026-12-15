@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { applyI18n, getLang } from './i18n';
-import { CHAPTERS } from './data/bodies';
+import { BODY_BY_ID, CHAPTERS } from './data/bodies';
 import { buildChapters, CHAPTER_BODY } from './ui/chapters';
 import { initSideNav } from './ui/sideNav';
 import { initLangToggles } from './ui/langToggle';
@@ -25,7 +25,7 @@ import { initMusicToggle, music } from './ui/music';
 import { initGlitchText } from './ui/glitchText';
 import { initRansom } from './ui/ransom';
 import { CollageTexture } from './scene/punkCollage';
-import { FRAME, inksFor, tearTexture } from './scene/punkFrames';
+import { FRAME, FrameArt } from './scene/punkFrames';
 import { PunkOrbits } from './scene/punkOrbits';
 import { closeModal, openModal } from './ui/modal';
 import { renderColourPreview } from './ui/colourPreview';
@@ -378,14 +378,10 @@ function start3d(): void {
   // ----- punk: layer 1 = background collage texture, layer 2 = per-body torn paper frame -----
   const collage = new CollageTexture();
   stage.comic.u('uCollage').value = collage.texture;
-  stage.comic.u('uTear').value = tearTexture('earth');
-  const setInks = (id: string) => {
-    const ink = inksFor(id);
-    (stage.comic.u('uInkA').value as THREE.Color).copy(ink.a);
-    (stage.comic.u('uInkB').value as THREE.Color).copy(ink.b);
-    (stage.comic.u('uInkC').value as THREE.Color).copy(ink.c);
-  };
-  setInks('earth');
+  // layer 2: the punk hit behind the framed world (one texture, re-drawn per world)
+  const frameArt = new FrameArt();
+  stage.comic.u('uFrameArt').value = frameArt.texture;
+  stage.comic.u('uFrameExt').value = FRAME.extent;
   // punk orbits: bold neon paths drawn in screen space, composited behind the framed planet
   const punkOrbits = new PunkOrbits(sys);
   stage.comic.u('uOrbits').value = punkOrbits.texture;
@@ -438,8 +434,7 @@ function start3d(): void {
     consider('sun', sys.sun.group.getWorldPosition(wp), sys.sun.radius, 1.12);
     if (bestId && bestId !== focusId) {
       focusId = bestId;
-      stage.comic.u('uTear').value = tearTexture(focusId);
-      setInks(focusId);
+      frameArt.set(focusId, BODY_BY_ID[focusId]?.accent);
     }
     if (best < 0.045) fu.set(0, 0, 0);
     fr.value = outer;
